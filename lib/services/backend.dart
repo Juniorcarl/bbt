@@ -4,7 +4,6 @@ import '../data/models.dart';
 import '../data/smart_categorizer.dart';
 import '../data/statement_parser.dart';
 
-/// A statement the user uploaded (metadata only; the file is never stored).
 class StatementRecord {
   final String id;
   final String fileName;
@@ -50,7 +49,6 @@ class StatementRecord {
       );
 }
 
-/// The user's profile row.
 class Profile {
   final String name;
   final String phone;
@@ -62,15 +60,12 @@ class Profile {
       {this.plannedIncome, this.plannedSavings});
 }
 
-/// Result of saving a statement.
 class SaveResult {
   final int added;
   final int alreadySaved;
   const SaveResult(this.added, this.alreadySaved);
 }
 
-/// Everything that talks to Supabase. Row Level Security on the server makes
-/// sure each call only ever touches the signed-in user's rows.
 class Backend {
   SupabaseClient get _db => Supabase.instance.client;
   String get _uid => _db.auth.currentUser!.id;
@@ -98,7 +93,6 @@ class Backend {
     );
   }
 
-  /// Saves the whole budget plan: income, savings goal and every category limit.
   Future<void> saveBudgetPlan(double income, double savings, Map<Cat, double> limits) async {
     await _db.from('profiles').update({'planned_income': income, 'planned_savings': savings}).eq('id', _uid);
     await _db.from('budgets').delete().eq('user_id', _uid);
@@ -129,20 +123,19 @@ class Backend {
 
   // ---- Transactions -------------------------------------------------------
 
-  /// All of the user's transactions, newest first. Fetched in pages because
-  /// Supabase returns at most 1000 rows per request.
   Future<List<Txn>> fetchTransactions() async {
     const page = 1000;
     final out = <Txn>[];
     for (var from = 0;; from += page) {
       final rows = await _db
           .from('transactions')
-          .select('id, date, name, raw, amount, category, sub, source, confidence, fee, balance, flagged')
+          .select('id, date, name, raw, amount, category, sub, source, confidence, fee, balance, flagged, splits')
           .eq('user_id', _uid)
           .order('date', ascending: false)
           .order('id')
           .range(from, from + page - 1);
       for (final r in rows) {
+        final jsonSplits = (r['splits'] as List?)?.cast<Map<String, dynamic>>();
         out.add(Txn(
           r['name'] as String,
           catFromName(r['category'] as String) ?? Cat.other,
@@ -156,6 +149,7 @@ class Backend {
           fee: (r['fee'] as num?)?.toDouble() ?? 0,
           balance: (r['balance'] as num?)?.toDouble(),
           flagged: r['flagged'] as bool? ?? false,
+          splits: jsonSplits?.map((j) => CashSplit.fromJson(j)).toList(),
         ));
       }
       if (rows.length < page) break;
@@ -163,8 +157,6 @@ class Backend {
     return out;
   }
 
-  /// Saves a statement and its (already categorised) transactions.
-  /// Transactions already saved from an earlier, overlapping statement are skipped.
   Future<SaveResult> saveStatement(ParsedStatement s, List<Txn> txns, String fileName) async {
     final dates = txns.map((t) => t.date).toList()..sort();
     final stmt = await _db
@@ -186,8 +178,6 @@ class Backend {
         .single();
     final statementId = stmt['id'] as String;
 
-    // Fingerprint: same date + description + amount, numbered if it repeats
-    // (two identical coffees on one day are two transactions).
     final seen = <String, int>{};
     final rows = <Map<String, dynamic>>[];
     for (final t in txns) {
@@ -207,6 +197,7 @@ class Backend {
         'fee': t.fee,
         'balance': t.balance,
         'flagged': t.flagged,
+        'splits': t.splits?.map((x) => x.toJson()).toList(),
         'fingerprint': '$base|$n',
       });
     }
@@ -233,7 +224,6 @@ class Backend {
     return SaveResult(added, txns.length - added);
   }
 
-  /// Saves new categories for transactions that changed.
   Future<void> updateCategories(Iterable<Txn> changed) async {
     await Future.wait([
       for (final t in changed)
@@ -243,6 +233,7 @@ class Backend {
             'sub': t.sub,
             'source': t.source.name,
             'confidence': t.confidence,
+            'splits': t.splits?.map((x) => x.toJson()).toList(),
           }).eq('id', t.id!),
     ]);
   }
@@ -254,7 +245,6 @@ class Backend {
     return [for (final r in rows) StatementRecord.fromRow(r)];
   }
 
-  /// Deletes a statement and the transactions that came from it.
   Future<void> deleteStatement(String id) async {
     await _db.from('statements').delete().eq('id', id);
     await log('statement_deleted', {'id': id});
@@ -316,16 +306,12 @@ class Backend {
 
   // ---- Account ------------------------------------------------------------
 
-  /// Deletes every statement and transaction (keeps budgets and learning),
-  /// so statements can be uploaded and read again.
   Future<void> deleteAllStatements() async {
     await _db.from('transactions').delete().eq('user_id', _uid);
     await _db.from('statements').delete().eq('user_id', _uid);
     await log('statements_cleared');
   }
 
-  /// Deletes all of the user's data (statements, transactions, lessons, budgets).
-  /// The login itself stays; deleting it needs the dashboard (service role).
   Future<void> deleteAllData() async {
     await _db.from('transactions').delete().eq('user_id', _uid);
     await _db.from('statements').delete().eq('user_id', _uid);
@@ -336,7 +322,6 @@ class Backend {
 
   // ---- Activity log -------------------------------------------------------
 
-  /// Best effort: a failed log write never breaks the app.
   Future<void> log(String type, [Map<String, dynamic> detail = const {}]) async {
     try {
       await _db.from('events').insert({'user_id': _uid, 'type': type, 'detail': detail});

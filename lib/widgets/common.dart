@@ -36,6 +36,8 @@ class TxnTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final unknown = t.source == CatSource.none && !t.isIncome;
+    final hasSplits = t.splits != null && t.splits!.isNotEmpty;
+    
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -51,7 +53,19 @@ class TxnTile extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(t.name, 
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                  ),
+                  if (hasSplits) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.call_split, size: 14, color: AppColors.primary),
+                  ]
+                ],
+              ),
               Row(children: [
                 Flexible(
                   child: Text(
@@ -89,14 +103,88 @@ class TxnTile extends StatelessWidget {
   }
 }
 
-/// Bottom sheet to correct a transaction's category. The choice teaches the model.
 Future<void> showCategorySheet(BuildContext context, Txn t) async {
+  final isCash = t.raw.toLowerCase().contains('atm') || t.raw.toLowerCase().contains('cash') || t.cat == Cat.cash;
+  
+  // If it already has splits, open the split sheet directly to edit them
+  if (t.splits != null && t.splits!.isNotEmpty) {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => _SplitCashSheet(txn: t),
+    );
+    return;
+  }
+
   final messenger = ScaffoldMessenger.of(context);
-  final picked = await showModalBottomSheet<Cat>(
+  
+  final result = await showModalBottomSheet<({Cat cat, String sub, bool learn, bool split})>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
+    builder: (ctx) => _CategoryCorrectionSheet(txn: t),
+  );
+
+  if (result == null) return;
+
+  if (result.split) {
+    // User chose to split the cash instead of categorizing it
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => _SplitCashSheet(txn: t),
+    );
+    return;
+  }
+  
+  final changed = await store.teach(t, result.cat, sub: result.sub, learn: result.learn);
+  final others = result.learn ? changed - (t.cat == result.cat ? 0 : 1) : 0;
+  
+  messenger.showSnackBar(SnackBar(
+    content: Text(!result.learn 
+      ? 'Updated this transaction only.'
+      : (others > 0
+          ? 'Learned: ${t.name} → ${result.cat.label}. Updated $others similar transaction${others == 1 ? '' : 's'}.'
+          : 'Learned: ${t.name} → ${result.cat.label}.')),
+  ));
+}
+
+class _CategoryCorrectionSheet extends StatefulWidget {
+  final Txn txn;
+  const _CategoryCorrectionSheet({required this.txn});
+
+  @override
+  State<_CategoryCorrectionSheet> createState() => _CategoryCorrectionSheetState();
+}
+
+class _CategoryCorrectionSheetState extends State<_CategoryCorrectionSheet> {
+  Cat? pickedCategory;
+  late TextEditingController subController;
+  bool shouldLearn = true;
+
+  @override
+  void initState() {
+    super.initState();
+    pickedCategory = widget.txn.cat == Cat.other ? null : widget.txn.cat;
+    subController = TextEditingController(text: widget.txn.sub);
+    final isCash = widget.txn.raw.toLowerCase().contains('atm') || widget.txn.raw.toLowerCase().contains('cash') || widget.txn.cat == Cat.cash;
+    if (isCash) shouldLearn = false;
+  }
+
+  @override
+  void dispose() {
+    subController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.txn;
+    final isCash = t.raw.toLowerCase().contains('atm') || t.raw.toLowerCase().contains('cash') || t.cat == Cat.cash;
+
+    return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -109,24 +197,38 @@ Future<void> showCategorySheet(BuildContext context, Txn t) async {
               padding: const EdgeInsets.only(top: 6),
               child: Text('On statement: ${t.raw}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
             ),
-          if (t.fee > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Bank fee for this: ${pula(t.fee)}',
-                  style: TextStyle(fontSize: 12, color: Cat.charges.color, fontWeight: FontWeight.w600)),
+          
+          if (isCash)
+            Container(
+              margin: const EdgeInsets.only(top: 12, bottom: 4),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.info_outline, color: Colors.amber, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          "This is a cash withdrawal. You can tag it with what you actually spent it on, or split it into multiple categories.",
+                          style: TextStyle(fontSize: 12, color: AppColors.ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(40)),
+                    onPressed: () => Navigator.pop(context, (cat: Cat.cash, sub: '', learn: false, split: true)),
+                    icon: const Icon(Icons.call_split, size: 18),
+                    label: const Text('Split into multiple categories'),
+                  ),
+                ],
+              ),
             ),
-          if (t.type == TxnType.income)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(store.isRegularIncome(t) ? 'Regular income (paid in more than one month)' : 'One-off income',
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-            ),
-          if (t.flagged)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text("⚠ This amount didn't match the change in your balance. Check it against your statement.",
-                  style: TextStyle(fontSize: 12, color: Color(0xFFD0573F))),
-            ),
+
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -151,34 +253,246 @@ Future<void> showCategorySheet(BuildContext context, Txn t) async {
             ]),
           ),
           const SizedBox(height: 14),
-          const Text('What is this?', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in Cat.values)
-              ChoiceChip(
-                avatar: Icon(c.icon, size: 16),
-                label: Text(c.label),
-                selected: t.cat == c && t.source != CatSource.none,
-                onSelected: (_) => Navigator.pop(ctx, c),
+          
+          if (pickedCategory == null) ...[
+            Text(isCash ? 'What did you spend this cash on?' : 'What is this?', 
+              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in Cat.values)
+                ChoiceChip(
+                  avatar: Icon(c.icon, size: 16),
+                  label: Text(c.label),
+                  selected: false,
+                  onSelected: (_) {
+                    setState(() {
+                      pickedCategory = c;
+                      if (subController.text.trim().isEmpty) {
+                        subController.text = c.label; 
+                      }
+                    });
+                  },
+                ),
+            ]),
+          ] 
+          
+          else ...[
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: pickedCategory!.color.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(pickedCategory!.icon, size: 16),
+                      const SizedBox(width: 6),
+                      Text(pickedCategory!.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => setState(() => pickedCategory = null),
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: subController,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: 'What exactly? (e.g. Electricity, Groceries)',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                prefixIcon: const Icon(Icons.edit_outlined),
               ),
-          ]),
-          const SizedBox(height: 12),
-          const Text(
-            'bbt remembers this merchant and learns from it to categorise similar transactions.',
-            style: TextStyle(fontSize: 11, color: AppColors.muted),
-          ),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              title: const Text('Learn from this for future', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+              subtitle: isCash 
+                ? const Text("bbt won't learn from cash to avoid messing up all your withdrawals.", style: TextStyle(fontSize: 12))
+                : const Text("If off, it only changes this one transaction.", style: TextStyle(fontSize: 12)),
+              value: shouldLearn,
+              onChanged: isCash ? null : (v) => setState(() => shouldLearn = v),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () => Navigator.pop(context, (cat: pickedCategory!, sub: subController.text.trim(), learn: shouldLearn, split: false)),
+              child: const Text('Save'),
+            ),
+          ],
         ]),
       ),
-    ),
-  );
-  if (picked == null) return;
-  final changed = await store.teach(t, picked);
-  final others = changed - (t.cat == picked ? 0 : 1);
-  messenger.showSnackBar(SnackBar(
-    content: Text(others > 0
-        ? 'Learned: ${t.name} → ${picked.label}. Updated $others similar transaction${others == 1 ? '' : 's'}.'
-        : 'Learned: ${t.name} → ${picked.label}.'),
-  ));
+    );
+  }
+}
+
+// ---- SPLIT CASH SHEET ----
+class _SplitCashSheet extends StatefulWidget {
+  final Txn txn;
+  const _SplitCashSheet({required this.txn});
+
+  @override
+  State<_SplitCashSheet> createState() => _SplitCashSheetState();
+}
+
+class _SplitCashSheetState extends State<_SplitCashSheet> {
+  late List<CashSplit> _splits;
+  final _amtController = TextEditingController();
+  final _subController = TextEditingController();
+  Cat _selectedCat = Cat.food;
+
+  @override
+  void initState() {
+    super.initState();
+    _splits = List.from(widget.txn.splits ?? []);
+    if (_splits.isEmpty) {
+      // Pre-fill with the full amount
+      _amtController.text = widget.txn.amount.abs().toStringAsFixed(2);
+      _subController.text = 'Cash';
+    }
+  }
+
+  @override
+  void dispose() {
+    _amtController.dispose();
+    _subController.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final amt = double.tryParse(_amtController.text) ?? 0;
+    if (amt <= 0) return;
+    setState(() {
+      _splits.add(CashSplit(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        cat: _selectedCat,
+        sub: _subController.text.trim().isEmpty ? _selectedCat.label : _subController.text.trim(),
+        amount: amt,
+      ));
+      _amtController.clear();
+      _subController.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalAmount = widget.txn.amount.abs();
+    final allocated = _splits.fold(0.0, (a, s) => a + s.amount);
+    final remaining = totalAmount - allocated;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Split ${widget.txn.name}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              const SizedBox(height: 2),
+              Text('Total: ${pula(totalAmount)} · Remaining: ${pula(remaining)}', 
+                style: TextStyle(color: remaining == 0 ? AppColors.income : AppColors.expense, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 16),
+              
+              // List of existing splits
+              if (_splits.isNotEmpty) ...[
+                ..._splits.map((s) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: s.cat.color.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: Icon(s.cat.icon, size: 20),
+                  ),
+                  title: Text(s.sub, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(s.cat.label),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(pula(s.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: AppColors.muted),
+                        onPressed: () => setState(() => _splits.remove(s)),
+                      ),
+                    ],
+                  ),
+                )),
+                const Divider(),
+                const SizedBox(height: 8),
+              ],
+
+              // Add new split UI (only show if remaining > 0)
+              if (remaining > 0) ...[
+                const Text('Add a category', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _amtController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount',
+                          border: OutlineInputBorder(),
+                          prefixText: 'P ',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: DropdownButtonFormField<Cat>(
+                        value: _selectedCat,
+                        decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+                        items: [
+                          for (final c in Cat.values.where((c) => c != Cat.cash && c != Cat.transfer && c != Cat.income))
+                            DropdownMenuItem(value: c, child: Text(c.label)),
+                        ],
+                        onChanged: (c) => setState(() => _selectedCat = c!),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _subController,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (e.g. Fuel, Lunch)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _add,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add split'),
+                ),
+              ],
+
+              const SizedBox(height: 24),
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: remaining == 0 ? () async {
+                  await store.splitTransaction(widget.txn, _splits);
+                  if (context.mounted) Navigator.pop(context);
+                } : null,
+                child: Text(remaining == 0 ? 'Save Splits' : 'Remaining: ${pula(remaining)}'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class DonutChart extends StatelessWidget {
@@ -232,7 +546,6 @@ class SectionTitle extends StatelessWidget {
       ]);
 }
 
-/// Shown on every tab until a statement has been uploaded.
 class EmptyState extends StatelessWidget {
   final VoidCallback onUpload;
   const EmptyState({super.key, required this.onUpload});
@@ -274,7 +587,6 @@ class EmptyState extends StatelessWidget {
       );
 }
 
-/// [All 3 months] [Aug] [Sep] [Oct] — picks the period every screen shows.
 class MonthChips extends StatelessWidget {
   const MonthChips({super.key});
 
@@ -282,7 +594,7 @@ class MonthChips extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final ms = store.months.reversed.toList(); // oldest first
+          final ms = store.months.reversed.toList();
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
@@ -306,7 +618,6 @@ class MonthChips extends StatelessWidget {
       );
 }
 
-/// Money in, money out and what was left, for each month. Tap a month to open it.
 class MonthBreakdown extends StatelessWidget {
   const MonthBreakdown({super.key});
 
@@ -388,7 +699,6 @@ class MonthBreakdown extends StatelessWidget {
 
 const _head = TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w600);
 
-/// Circle with the user's initials.
 class UserAvatar extends StatelessWidget {
   final String name;
   final String email;

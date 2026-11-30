@@ -12,6 +12,7 @@ import 'screens/budget_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/assistant_screen.dart'; // Added import
 import 'services/backend.dart';
 import 'services/security.dart';
 import 'theme/app_theme.dart';
@@ -22,27 +23,21 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await security.init();
   if (backendConfigured) {
-    // Same key supabase_flutter uses by default, so existing sign-ins carry over.
     final sessionKey = 'sb-${Uri.parse(supabaseUrl).host.split('.').first}-auth-token';
     await Supabase.initialize(
       url: supabaseUrl,
       publishableKey: supabaseKey,
       authOptions: FlutterAuthClientOptions(
-        // Phones keep the sign-in token in encrypted storage.
         localStorage: kIsWeb ? null : SecureSessionStorage(sessionKey),
       ),
     );
     store.backend = Backend();
-    // Not opened for a month: sign out so an old, forgotten phone isn't left signed in.
     final auth = Supabase.instance.client.auth;
     if (auth.currentSession != null && security.awayTooLong) {
       try {
         await auth.signOut(scope: SignOutScope.local);
       } catch (_) {}
     }
-    // Merchant knowledge base: load the phone's copy, then fetch anything new
-    // from Supabase (about once a day). Runs in the background and never
-    // blocks or breaks start-up, even offline.
     unawaited(MerchantStore.instance.sync());
   }
   security.markActive();
@@ -57,13 +52,11 @@ class BbtApp extends StatelessWidget {
         title: 'bbt',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        // The app lock sits above every screen and dialog.
         builder: (context, child) => AppLock(child: child ?? const SizedBox()),
         home: backendConfigured ? const AuthGate() : const _NotConfigured(),
       );
 }
 
-/// Shows the sign-in screen or the app, depending on whether someone is signed in.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -129,6 +122,16 @@ class Shell extends StatelessWidget {
         builder: (context, i, _) => Scaffold(
           extendBody: true,
           body: IndexedStack(index: i, children: _pages),
+          // FIXED: Added floating AI button at bottom right
+          floatingActionButton: FloatingActionButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AssistantScreen()),
+            ),
+            backgroundColor: AppColors.ink,
+            foregroundColor: Colors.white,
+            elevation: 4,
+            child: const Icon(Icons.auto_awesome),
+          ),
           bottomNavigationBar: SafeArea(
             minimum: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Container(
@@ -169,7 +172,6 @@ class Shell extends StatelessWidget {
       );
 }
 
-/// Shown only if lib/config.dart hasn't been filled in.
 class _NotConfigured extends StatelessWidget {
   const _NotConfigured();
 

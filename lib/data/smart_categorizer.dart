@@ -22,6 +22,36 @@ class Lesson {
   const Lesson(this.text, this.merchantKey, this.cat, this.amount);
 }
 
+// ---------------------------------------------------------------------------
+// What a line *is*, judged from the bank's own wording. These are facts about
+// the statement, not merchant guesses, so nothing the user taught and nothing
+// the model learned is allowed to override them.
+// ---------------------------------------------------------------------------
+
+/// "ATM Pmt To" / "ATM Trf To" are payments and transfers made at an ATM,
+/// not cash coming out of it.
+final _atmMoveRe = RegExp(r'\batm\s+(pmt|trf|payment|transfer)\b', caseSensitive: false);
+final _depositRe = RegExp(r'\bdeposit\b', caseSensitive: false);
+
+/// Cash leaving the account: ATM, cardless/cell cash, cash advance at another
+/// bank's ATM.
+bool isCashOut(String text) => isWithdrawalText(text) && !_atmMoveRe.hasMatch(text);
+
+/// Lines the model must not learn from: their words ("atm", "cash", "bank
+/// entry") describe the *kind* of line, not a merchant, so learning them
+/// poisons every other line that shares the word.
+bool _isStructural(String text) => isCashOut(text) || hasNoDescription(text);
+
+/// What a per-transaction bank fee was for, judged from the statement wording
+/// of the transaction that carried it (never from the category the app picked,
+/// which the user can change).
+String feeCause(String text) {
+  if (isCashOut(text)) return 'Cash withdrawals';
+  if (_depositRe.hasMatch(text)) return 'Cash deposits';
+  if (isSendText(text)) return 'Sending money';
+  return 'Card & other payments';
+}
+
 /// Learns categories from the user's corrections.
 ///
 /// Three layers, strongest first:
@@ -30,6 +60,8 @@ class Lesson {
 ///     ranges from every correction, so it can guess merchants it has never
 ///     seen ("MUGG BEAN AIRPORT", "CHOPIES MOGODITSHANE").
 ///  3. **Keyword rules** – the built-in list in categorizer.dart.
+///
+/// Cash withdrawals sit above all three: taking cash out is always Cash.
 ///
 /// The model itself runs on the phone; the lessons it learns from are saved
 /// to the user's account, so it keeps learning across devices and reinstalls.
@@ -85,8 +117,10 @@ class SmartCategorizer {
     _merchant[key] = cat;
     _examples.add((text, cat, amount));
     if (_examples.length > _maxExamples) _examples.removeAt(0);
-    _train(text, amount, cat, weight: 3); // user examples count more than seeds
-    _userWords.putIfAbsent(cat, () => {}).addAll(_words(text));
+    if (!_isStructural(text)) {
+      _train(text, amount, cat, weight: 3); // user examples count more than seeds
+      _userWords.putIfAbsent(cat, () => {}).addAll(_words(text));
+    }
     return Lesson(text, key, cat, amount);
   }
 
@@ -99,6 +133,7 @@ class SmartCategorizer {
       _train(word, null, cat, weight: 1);
     }
     for (final (text, cat, amount) in _examples) {
+      if (_isStructural(text)) continue; // older lessons can't poison the model either
       _train(text, amount, cat, weight: 3);
       _userWords.putIfAbsent(cat, () => {}).addAll(_words(text));
     }
@@ -122,7 +157,19 @@ class SmartCategorizer {
   /// "sent to someone" on eWallet / pay-to-cell lines.
   String? ownPhone;
 
+  bool _isOwnPhoneIn(String text) {
+    final phone = ownPhone;
+    return phone != null && phone.isNotEmpty && phoneNumbers(text).contains(phone);
+  }
+
   CategoryGuess classify(String text, String name, double amount) {
+    // 0. Cash coming out is always Cash. Not even something the user taught
+    //    can change that: one wrong tap on "ATM Cash" used to drag every ATM
+    //    withdrawal into another category.
+    if (amount < 0 && isCashOut(text)) {
+      return CategoryGuess(Cat.cash, _isOwnPhoneIn(text) ? 'Cash for yourself' : 'Cash withdrawal', CatSource.rule, 1);
+    }
+
     // 1. What the user taught for this merchant always wins.
     final remembered = _merchant[merchantKey(name)];
     if (remembered != null) return CategoryGuess(remembered, remembered.label, CatSource.user, 1);
@@ -148,9 +195,7 @@ class SmartCategorizer {
     }
 
     // 5. Sending to / withdrawing via the user's own phone = cash for themselves.
-    final phone = ownPhone;
-    if (phone != null && phone.isNotEmpty && (isSendText(text) || isWithdrawalText(text)) &&
-        phoneNumbers(text).contains(phone)) {
+    if ((isSendText(text) || isWithdrawalText(text)) && _isOwnPhoneIn(text)) {
       return const CategoryGuess(Cat.cash, 'Cash for yourself', CatSource.rule, 1);
     }
 

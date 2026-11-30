@@ -1,13 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Every transaction belongs to exactly one category. The category decides its
-/// [TxnType]: income, a kind of spending, bank charges, or a transfer between
-/// the user's own accounts (which is left out of income and spending).
-///
-/// Names are stored in the database (transactions.category, budgets.category,
-/// category_lessons.category), so never rename a value. Adding is always safe.
-/// Top-level ids in the Supabase `categories` table match these names
-/// (food, transport, housing, ...). Sub-categories live in that table only.
+/// Every transaction belongs to exactly one category.
 enum Cat {
   food,
   transport,
@@ -41,7 +34,6 @@ extension CatX on Cat {
         _ => TxnType.spending,
       };
 
-  /// Categories a budget limit can be set on.
   bool get isOutflow => type == TxnType.spending || type == TxnType.charge;
 
   String get label => const {
@@ -121,30 +113,56 @@ Cat? catFromName(String n) {
   return null;
 }
 
-/// Description used when the bank printed none (often its own fee lines).
 const kNoDescription = 'Bank entry (no description)';
 
-/// Where a transaction's category came from.
-enum CatSource {
-  rule, // built-in keyword list
-  model, // learned guess (Naive Bayes)
-  user, // the user picked it (or taught it for this merchant)
-  none, // nothing matched
+enum CatSource { rule, model, user, none }
+
+/// A virtual sub-transaction created when you split a cash withdrawal.
+class CashSplit {
+  final String id;
+  final Cat cat;
+  final String sub;
+  final double amount; // positive number
+  const CashSplit({required this.cat, required this.sub, required this.amount, this.id = ''});
+
+  Map<String, dynamic> toJson() => {'id': id, 'cat': cat.name, 'sub': sub, 'amount': amount};
+
+  factory CashSplit.fromJson(Map<String, dynamic> j) => CashSplit(
+        id: j['id'] as String? ?? '',
+        cat: catFromName(j['cat'] as String? ?? 'other') ?? Cat.other,
+        sub: j['sub'] as String? ?? '',
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+      );
+
+  /// Converts this split into a virtual transaction for the dashboard math.
+  Txn toTxn(Txn parent) => Txn(
+        parent.name,
+        cat,
+        sub,
+        parent.date,
+        -amount, // Negative because it's an expense
+        raw: parent.raw,
+        source: CatSource.user,
+        fee: 0,
+        flagged: false,
+      );
 }
 
 class Txn {
-  final String? id; // database id, null until saved
-  final double fee; // per-transaction fee printed on the statement (charged later as a lump)
-  final double? balance; // running balance after this transaction, if printed
-  final bool flagged; // amount didn't match the change in balance
+  final String? id;
+  final double fee;
+  final double? balance;
+  final bool flagged;
   final String name;
   final Cat cat;
-  final String sub; // e.g. Groceries
+  final String sub;
   final DateTime date;
   final double amount; // negative = expense
-  final String raw; // description exactly as printed on the statement
+  final String raw;
   final CatSource source;
-  final double confidence; // 0..1, for model guesses
+  final double confidence;
+  final List<CashSplit>? splits;
+
   const Txn(this.name, this.cat, this.sub, this.date, this.amount,
       {this.id,
       this.raw = '',
@@ -152,19 +170,23 @@ class Txn {
       this.confidence = 1,
       this.fee = 0,
       this.balance,
-      this.flagged = false});
+      this.flagged = false,
+      this.splits});
+
   bool get isIncome => amount > 0;
   TxnType get type => cat.type;
 
-  /// Text the categoriser looks at.
   String get text => raw.isEmpty ? name : raw;
 
   Txn withCategory(Cat cat, String sub, CatSource source, [double confidence = 1]) =>
       Txn(name, cat, sub, date, amount,
-          id: id, raw: raw, source: source, confidence: confidence, fee: fee, balance: balance, flagged: flagged);
+          id: id, raw: raw, source: source, confidence: confidence, fee: fee, balance: balance, flagged: flagged, splits: splits);
+
+  Txn copyWith({Cat? cat, String? sub, CatSource? source, double? confidence, List<CashSplit>? splits}) =>
+      Txn(name, cat ?? this.cat, sub ?? this.sub, date, amount,
+          id: id, raw: raw, source: source ?? this.source, confidence: confidence ?? this.confidence, fee: fee, balance: balance, flagged: flagged, splits: splits ?? this.splits);
 }
 
-/// Botswana pula: -P 87.50, +P 12,000.00
 String pula(double v, {bool sign = false, bool decimals = true}) {
   final s = v.abs().toStringAsFixed(decimals ? 2 : 0).split('.');
   final whole = s[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
@@ -179,12 +201,6 @@ const _monthsLong = [
 ];
 
 String shortDate(DateTime d) => '${d.day} ${_monthsShort[d.month - 1]}';
-
-/// "Oct"
 String monthShort(DateTime d) => _monthsShort[d.month - 1];
-
-/// "October 2026"
 String monthYear(DateTime d) => '${_monthsLong[d.month - 1]} ${d.year}';
-
-/// "October"
 String monthLong(DateTime d) => _monthsLong[d.month - 1];

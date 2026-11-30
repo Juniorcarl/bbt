@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../data/spending_store.dart';
+import '../screens/transactions_screen.dart'; // Added for navigation
 import '../theme/app_theme.dart';
 import 'common.dart';
 
@@ -64,26 +65,41 @@ class _CategoryPieCardState extends State<CategoryPieCard> {
             ),
           ),
           const SizedBox(height: 12),
+          // Clickable category list
           for (final e in cats.entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration:
-                      BoxDecoration(color: e.key.color.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(12)),
-                  child: Icon(e.key.icon, size: 18),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(e.key.label, style: const TextStyle(fontWeight: FontWeight.w600))),
-                Text(pula(e.value, decimals: false), style: const TextStyle(fontWeight: FontWeight.w700)),
-                SizedBox(
-                  width: 48,
-                  child: Text('${(e.value / total * 100).round()}%',
-                      textAlign: TextAlign.right, style: const TextStyle(color: AppColors.muted)),
-                ),
-              ]),
+            InkWell(
+              onTap: () {
+                // Navigate to transactions filtered by this category
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TransactionsScreen(initialCategory: e.key),
+                  ),
+                );
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Row(children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                        color: e.key.color.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(12)),
+                    child: Icon(e.key.icon, size: 18),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(e.key.label, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  Text(pula(e.value, decimals: false), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  SizedBox(
+                    width: 48,
+                    child: Text('${(e.value / total * 100).round()}%',
+                        textAlign: TextAlign.right, style: const TextStyle(color: AppColors.muted)),
+                  ),
+                  const SizedBox(width: 4),
+                  // Added a small arrow to show it's clickable
+                  const Icon(Icons.chevron_right, size: 18, color: AppColors.muted), 
+                ]),
+              ),
             ),
         ],
       ]),

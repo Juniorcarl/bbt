@@ -6,6 +6,7 @@ import '../services/statement_import.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'transactions_screen.dart';
+import 'assistant_screen.dart';
 
 /// Home: greeting, wallet card, quick actions, anything that needs the user,
 /// and the latest transactions.
@@ -84,14 +85,19 @@ class HomeScreen extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 14),
-      BCard(
+            BCard(
         color: const Color(0xFFEAF4FC),
         padding: const EdgeInsets.all(14),
-        child: Row(children: [
-          const Icon(Icons.auto_awesome, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(store.homeInsight, style: const TextStyle(color: AppColors.ink))),
-        ]),
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AssistantScreen())),
+          child: Row(children: [
+            const Icon(Icons.auto_awesome, color: AppColors.primary),
+            const SizedBox(width: 10),
+            Expanded(child: Text(store.homeInsight, style: const TextStyle(color: AppColors.ink))),
+            const SizedBox(width: 8),
+            const Text('Ask', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
+          ]),
+        ),
       ),
       const SizedBox(height: 18),
       Row(children: [
@@ -137,6 +143,7 @@ class _Header extends StatelessWidget {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
         ]),
       ),
+      // FIXED: Removed the extra AI button, only Search remains here.
       _CircleButton(
         Icons.search_rounded,
         () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TransactionsScreen())),
@@ -284,4 +291,3 @@ class _OwnAccountsCard extends StatelessWidget {
     );
   }
 }
-

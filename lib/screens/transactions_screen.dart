@@ -7,8 +7,6 @@ import '../widgets/common.dart';
 
 enum Period { lastDay, dayBefore, week, all, custom }
 
-/// Every transaction in the selected period, with filters. Opened from
-/// "View all" on Home (optionally pre-filtered to one category).
 class TransactionsScreen extends StatefulWidget {
   final Cat? initialCategory;
   const TransactionsScreen({super.key, this.initialCategory});

@@ -20,7 +20,8 @@ class ParsedStatement {
   const ParsedStatement(this.txns,
       {this.bank, this.accountTail, this.openingBalance, this.closingBalance, this.statedCharges});
 
-  /// Lines whose amount didn't match the change in running balance.
+  /// Lines whose amount didn't match the change in running balance, or that
+  /// were rebuilt from a gap in it.
   int get flaggedCount => txns.where((t) => t.flagged).length;
 
   /// opening + every amount − closing. 0 when the books balance.
@@ -274,6 +275,10 @@ final _chargeSummaryRe = RegExp(
 
 const _headerWords = ['date', 'description', 'details', 'balance', 'debit', 'credit', 'amount'];
 
+/// Biggest balance gap we will rebuild into a row. Anything larger means the
+/// columns were misread, and the line is left flagged instead.
+const _maxRecovered = 5000.0;
+
 // ---------------------------------------------------------------------------
 // Text statements (PDF text, or CSV without a header)
 // ---------------------------------------------------------------------------
@@ -299,6 +304,12 @@ class _Reading {
 /// fee differs between banks, so instead of trusting column positions we try
 /// the possible readings and keep the one where
 /// `previous balance ± amount = this balance`.
+///
+/// When the running balance jumps by more than a line explains, the bank
+/// printed rows we could not read (FNB draws its own monthly fee lines in a
+/// different font, and they can come out of the PDF empty or not at all).
+/// That gap is real money, so it is rebuilt as one "Bank fee" / "Bank entry"
+/// row, flagged so the Books check lists it.
 ParsedStatement parseStatementText(String text) {
   final year = _likelyYear(text);
   final periodStart = _earliestFullDate(text);
@@ -380,11 +391,34 @@ ParsedStatement parseStatementText(String text) {
   for (final l in lines) {
     final r = _read(l, prev);
     if (r == null || r.amount == 0) continue;
+    var reconciled = r.reconciled;
+
+    // The balance moved by more than this line explains → rows are missing
+    // just before it. Rebuild them from the gap, dated like the row before
+    // (so a 29 Jun fee never slides into July).
+    if (!reconciled && prev != null && r.balance != null && txns.isNotEmpty) {
+      final gap = _round(r.balance! - r.amount - prev)!;
+      if (gap.abs() >= 0.01 && gap.abs() <= _maxRecovered) {
+        txns.add(_gapTxn(gap, txns.last.date, prev + gap));
+        reconciled = true;
+      }
+    }
+
     var desc = l.rest.substring(0, l.amts[r.amountIdx].start).replaceAll(RegExp(r'\s+'), ' ').trim();
     if (desc.isEmpty) desc = kNoDescription;
     if (txns.isEmpty && r.balance != null) firstOpening = r.balance! - r.amount;
-    txns.add(_txn(desc, l.date, r.amount, fee: r.fee, balance: r.balance, flagged: !r.reconciled));
+    txns.add(_txn(desc, l.date, r.amount, fee: r.fee, balance: r.balance, flagged: !reconciled));
     if (r.balance != null) prev = r.balance;
+  }
+
+  // Rows missing at the very end (the last fee lines before the closing balance).
+  final closing = closingMarker;
+  if (closing != null && prev != null && txns.isNotEmpty) {
+    final gap = _round(closing - prev)!;
+    if (gap.abs() >= 0.01 && gap.abs() <= _maxRecovered) {
+      txns.add(_gapTxn(gap, txns.last.date, closing));
+      prev = closing;
+    }
   }
 
   return ParsedStatement(
@@ -398,6 +432,11 @@ ParsedStatement parseStatementText(String text) {
 }
 
 double? _round(double? v) => v == null ? null : (v * 100).roundToDouble() / 100;
+
+/// A row rebuilt from a hole in the running balance. Flagged so it shows up
+/// in the Books check. Negative = bank fee, positive = unexplained money in.
+Txn _gapTxn(double gap, DateTime date, double balance) =>
+    _txn(kNoDescription, date, gap, balance: balance, flagged: true);
 
 /// Picks which number on the line is the amount, the balance and the fee.
 _Reading? _read(_Line l, double? prev) {

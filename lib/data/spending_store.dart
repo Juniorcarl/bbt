@@ -6,24 +6,22 @@ import 'models.dart';
 import 'smart_categorizer.dart';
 import 'statement_parser.dart';
 
-/// One row of the month-by-month breakdown.
 class MonthSummary {
   final DateTime month;
-  final double spent; // spending + charges
-  final double income; // all money in, transfers excluded
+  final double spent;
+  final double income;
   final int count;
   final double charges;
-  final double movedToOwn; // net to own accounts
+  final double movedToOwn;
   const MonthSummary(this.month, this.spent, this.income, this.count, {this.charges = 0, this.movedToOwn = 0});
   double get net => income - spent;
 }
 
-/// Numbers for the money-flow diagram.
 class FlowData {
   final double earned;
   final double received;
   final double income;
-  final double fromBalance; // spent more than came in → came from savings/balance
+  final double fromBalance;
   final Map<Cat, double> outflows;
   final double leftOver;
   final double transfersOut;
@@ -40,17 +38,14 @@ class FlowData {
   });
 }
 
-/// Does opening + everything on the statement = closing?
 class BooksCheck {
   final double? opening;
   final double? closing;
-  final double income; // +
-  final double spending; // −
-  final double charges; // −
-  final double transfers; // ±
+  final double income;
+  final double spending;
+  final double charges;
+  final double transfers;
   final List<Txn> flagged;
-
-  /// Fees total printed in the statement's own summary, to compare with [charges].
   final double? statedCharges;
   const BooksCheck({
     this.statedCharges,
@@ -65,7 +60,6 @@ class BooksCheck {
 
   double? get expectedClosing => opening == null ? null : opening! + income + spending + charges + transfers;
 
-  /// Statement closing − our sum. 0 = balanced. Null when the statement has no balances.
   double? get difference {
     final e = expectedClosing;
     if (e == null || closing == null) return null;
@@ -75,15 +69,9 @@ class BooksCheck {
   bool get balanced => difference != null && difference!.abs() < 0.01;
 }
 
-/// The signed-in user's data, and every number the screens show.
-///
-/// Data lives in Supabase ([Backend]); this class keeps a copy in memory and
-/// does the maths. The screens look at a *period*: one month, or all months
-/// ([allMonths]).
 class SpendingStore extends ChangeNotifier {
   SpendingStore({Backend? backend}) : _db = backend;
 
-  /// Null in tests: everything still works, nothing is saved.
   Backend? _db;
   set backend(Backend? b) => _db = b;
 
@@ -92,7 +80,7 @@ class SpendingStore extends ChangeNotifier {
   Map<Cat, double> budgets = const {};
   String userName = '';
   String userEmail = '';
-  DateTime? _month; // null = all months
+  DateTime? _month;
 
   bool loading = false;
   String? loadError;
@@ -100,12 +88,42 @@ class SpendingStore extends ChangeNotifier {
   List<Txn> get txns => _txns;
   bool get hasData => _txns.isNotEmpty;
 
-  /// Latest uploaded statement (for the account card).
+  /// Goes up whenever the saved figures change: transactions, categories,
+  /// splits, budgets, the plan or statements. Picking a different month to
+  /// view does not change it.
+  int get dataVersion => _dataVersion;
+  int _dataVersion = 0;
+  int? _dataHash;
+
+  @override
+  void notifyListeners() {
+    final hash = _hashData();
+    if (hash != _dataHash) {
+      _dataHash = hash;
+      _dataVersion++;
+    }
+    super.notifyListeners();
+  }
+
+  int _hashData() => Object.hash(
+        Object.hashAll(_txns.map((t) => Object.hash(
+              t.id,
+              t.date,
+              t.amount,
+              t.cat,
+              t.sub,
+              t.name,
+              t.source,
+              Object.hashAll((t.splits ?? const <CashSplit>[]).map((s) => Object.hash(s.cat, s.sub, s.amount))),
+            ))),
+        Object.hashAllUnordered(budgets.entries.map((e) => Object.hash(e.key, e.value))),
+        plannedIncome,
+        plannedSavings,
+        Object.hashAll(statements.map((s) => Object.hash(s.id, s.periodStart, s.periodEnd, s.closingBalance))),
+      );
+
   StatementRecord? get latestStatement => statements.isEmpty ? null : statements.first;
 
-  // ---- Loading ------------------------------------------------------------
-
-  /// Loads everything for the signed-in user.
   Future<void> loadForUser() async {
     final db = _db;
     if (db == null) return;
@@ -141,7 +159,6 @@ class SpendingStore extends ChangeNotifier {
     }
   }
 
-  /// Forget everything in memory (sign-out).
   void clear() {
     _txns = const [];
     statements = const [];
@@ -162,7 +179,6 @@ class SpendingStore extends ChangeNotifier {
     _txns = list.toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
-  /// Puts a parsed statement in memory without saving it (used by tests).
   void load(ParsedStatement s, String name) {
     _setTxns(_contextual(s.txns));
     final ms = months;
@@ -170,10 +186,7 @@ class SpendingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Categorises, saves and reloads. Returns how many were new.
   Future<SaveResult> importStatement(ParsedStatement s, String fileName) async {
-    // Categorise with everything we know, including the new statement
-    // (it may reveal own accounts through transfers going both ways).
     final all = _contextual([..._txns, ...s.txns]);
     final categorised = all.sublist(_txns.length);
     final db = _db;
@@ -201,7 +214,6 @@ class SpendingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Removes every statement and transaction so they can be uploaded again.
   Future<void> clearStatements() async {
     await _db?.deleteAllStatements();
     _txns = const [];
@@ -226,32 +238,17 @@ class SpendingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Own accounts, phone number, regular income ------------------------
-
-  /// Counterparties the user confirmed are their own accounts / said are not.
   Set<String> confirmedOwn = {};
   Set<String> rejectedOwn = {};
-
-  /// The user's phone number as they entered it ('' = not set).
   String phone = '';
-
   Set<String> _detectedOwn = {};
   Set<String> _regularPayers = {};
 
-  /// Own accounts in use: confirmed plus detected (minus rejected).
   Set<String> get ownAccounts => {...confirmedOwn, ..._detectedOwn};
-
-  /// Detected but not yet confirmed — the app asks about these.
   List<String> get pendingOwnAccounts => (_detectedOwn.difference(confirmedOwn)).toList()..sort();
-
-  /// Number used to recognise "cash for yourself": the one the user set, else
-  /// the number they most often buy airtime for.
   String get effectivePhone => phone.isNotEmpty ? normalisePhone(phone) : (suggestedPhone ?? '');
   String? suggestedPhone;
 
-  /// Transfer counterparties that look like the user's own accounts:
-  /// money goes both to and from them, or they're a short code rather than
-  /// a person's name ("Transfer To Gg" vs "Transfer To John Smith").
   static Set<String> detectOwnAccounts(Iterable<Txn> txns) {
     final to = <String>{}, from = <String>{}, codes = <String>{};
     for (final t in txns) {
@@ -277,13 +274,8 @@ class SpendingStore extends ChangeNotifier {
 
   String _payerKey(Txn t) => counterparty(t.text)?.$3 ?? SmartCategorizer.merchantKey(t.name);
 
-  /// Income from someone who paid in two or more different months.
-  /// Only earned income (salary, allowance…) can be regular; money from
-  /// people is "received", never income.
   bool isRegularIncome(Txn t) => t.cat == Cat.income && _regularPayers.contains(_payerKey(t));
 
-  /// Re-reads context from [list] (own accounts, phone, regular payers) and
-  /// categorises every transaction with it.
   List<Txn> _contextual(Iterable<Txn> list) {
     final l = list.toList();
     _detectedOwn = detectOwnAccounts(l).difference(rejectedOwn);
@@ -325,9 +317,6 @@ class SpendingStore extends ChangeNotifier {
     await _recategoriseAndSave();
   }
 
-  // ---- Budgets --------------------------------------------------------------
-
-  /// The user's own budget plan (null = not made yet).
   double? plannedIncome;
   double? plannedSavings;
   bool get hasPlan => (plannedIncome ?? 0) > 0;
@@ -352,45 +341,74 @@ class SpendingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Categories & learning ---------------------------------------------
-
   SmartCategorizer _cz = categorizer;
-
-  /// Use a different categoriser (tests).
   set categoriserForTesting(SmartCategorizer c) => _cz = c;
-
   SmartCategorizer get categoriser => _cz;
 
   Txn _categorise(Txn t) {
+    if ((t.splits != null && t.splits!.isNotEmpty) || t.source == CatSource.user) return t;
     final g = _cz.classify(t.text, t.name, t.amount);
     return t.withCategory(g.cat, g.sub, g.source, g.confidence);
   }
 
-  /// Spending the app couldn't categorise.
-  int get needsReview => _txns.where((t) => t.amount < 0 && t.source == CatSource.none).length;
+  int get needsReview => _txns.where((t) => t.amount < 0 && t.source == CatSource.none && (t.splits == null || t.splits!.isEmpty)).length;
 
-  /// The user corrects [t] to [cat]. The model learns it, then every
-  /// transaction is re-categorised so similar ones update straight away.
-  /// Returns how many transactions changed category.
-  Future<int> teach(Txn t, Cat cat) async {
+  Future<int> teach(Txn t, Cat cat, {bool learn = true, String? sub}) async {
+    final db = _db;
+    
+    if (!learn) {
+      final index = _txns.indexWhere((x) => x.id == t.id);
+      if (index != -1) {
+        final updated = _txns[index].withCategory(cat, sub ?? t.sub, CatSource.user, 1.0).copyWith(splits: []);
+        final newList = List<Txn>.from(_txns);
+        newList[index] = updated;
+        _txns = newList;
+        notifyListeners();
+        await db?.updateCategories([updated]);
+      }
+      return 1;
+    }
+
     final lesson = _cz.learn(t.text, t.name, t.amount, cat);
     final before = _txns;
-    _txns = _contextual(_txns); // same order, so compare by position
+    _txns = _contextual(_txns);
+    
+    if (sub != null && sub.trim().isNotEmpty) {
+      final index = _txns.indexWhere((x) => x.id == t.id);
+      if (index != -1) {
+        _txns[index] = _txns[index].withCategory(cat, sub.trim(), CatSource.user, 1.0).copyWith(splits: []);
+      }
+    }
+
     final changed = <Txn>[
       for (var i = 0; i < _txns.length; i++)
-        if (before[i].cat != _txns[i].cat || before[i].source != _txns[i].source) _txns[i],
+        if (before[i].cat != _txns[i].cat || before[i].source != _txns[i].source || before[i].sub != _txns[i].sub) _txns[i],
     ];
+    
     notifyListeners();
-    final db = _db;
+    
     if (db != null) {
       await db.saveLesson(lesson);
       await db.updateCategories(changed);
     }
+    
     var moved = 0;
     for (var i = 0; i < _txns.length; i++) {
       if (before[i].cat != _txns[i].cat) moved++;
     }
     return moved;
+  }
+
+  Future<void> splitTransaction(Txn t, List<CashSplit> splits) async {
+    final index = _txns.indexWhere((x) => x.id == t.id);
+    if (index == -1) return;
+    
+    final updated = t.copyWith(cat: Cat.cash, splits: splits, source: CatSource.user);
+    final newList = List<Txn>.from(_txns);
+    newList[index] = updated;
+    _txns = newList;
+    notifyListeners();
+    await _db?.updateCategories([updated]);
   }
 
   Future<void> resetLearning() async {
@@ -408,9 +426,6 @@ class SpendingStore extends ChangeNotifier {
     }
   }
 
-  // ---- Period selection --------------------------------------------------
-
-  /// Months that have transactions, newest first.
   List<DateTime> get months {
     final set = <DateTime>{for (final t in _txns) DateTime(t.date.year, t.date.month)};
     return set.toList()..sort((a, b) => b.compareTo(a));
@@ -418,10 +433,8 @@ class SpendingStore extends ChangeNotifier {
 
   int get monthCount => months.length;
   bool get isMultiMonth => monthCount > 1;
-
   bool get allMonths => _month == null;
 
-  /// Selected month. When "All months" is selected this is the latest month.
   DateTime get month {
     if (_month != null) return _month!;
     final ms = months;
@@ -438,10 +451,8 @@ class SpendingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// First and last transaction dates in the statement.
   (DateTime, DateTime)? get dateRange => _txns.isEmpty ? null : (_txns.last.date, _txns.first.date);
 
-  /// "Aug – Oct 2026" or "October 2026".
   String get periodLabel {
     if (!allMonths) return monthYear(month);
     final ms = months;
@@ -453,18 +464,11 @@ class SpendingStore extends ChangeNotifier {
         : '${monthShort(first)} ${first.year} – ${monthShort(last)} ${last.year}';
   }
 
-  /// Word used in labels: "October" or "Total".
   String get periodName => allMonths && isMultiMonth ? 'Total' : monthLong(month);
-
   bool _inMonth(Txn t, DateTime m) => t.date.year == m.year && t.date.month == m.month;
-
   List<Txn> txnsIn(DateTime m) => _txns.where((t) => _inMonth(t, m)).toList();
-
-  /// Transactions in the selected period (one month, or everything).
   List<Txn> get monthTxns => allMonths ? _txns : txnsIn(month);
 
-  /// "Today" for filters = the last day with data in the selected period
-  /// (statements are always in the past, so the real today is usually empty).
   DateTime get refDate {
     final list = monthTxns;
     if (list.isEmpty) return DateTime(month.year, month.month + 1, 0);
@@ -472,11 +476,30 @@ class SpendingStore extends ChangeNotifier {
     return DateTime(d.year, d.month, d.day);
   }
 
-  // ---- Totals ------------------------------------------------------------
-  // Money out = spending + bank charges. Transfers between the user's own
-  // accounts are never counted as income or spending.
+  // ---- Helper: Flatten splits into virtual transactions for math ----
+  Iterable<Txn> _flatten(Iterable<Txn> l) => l.expand(partsOf);
 
-  double _spent(Iterable<Txn> l) => l.where((t) => t.cat.isOutflow).fold(0.0, (a, t) => a - t.amount);
+  /// The pieces of one transaction that count towards category totals: the
+  /// transaction itself, or its splits. Any amount the splits don't cover stays
+  /// under the transaction's own category, so no money drops out of a total.
+  static Iterable<Txn> partsOf(Txn t) sync* {
+    final splits = t.splits;
+    if (splits == null || splits.isEmpty) {
+      yield t;
+      return;
+    }
+    var rest = -t.amount;
+    for (final s in splits) {
+      rest -= s.amount;
+      yield s.toTxn(t);
+    }
+    if (rest > 0.005) {
+      yield Txn(t.name, t.cat, '', t.date, -rest, raw: t.raw, source: t.source);
+    }
+  }
+
+  // ---- Totals - Updated to use _flatten ----
+  double _spent(Iterable<Txn> l) => _flatten(l).where((t) => t.cat.isOutflow).fold(0.0, (a, t) => a - t.amount);
   double _income(Iterable<Txn> l) => l.where((t) => t.type == TxnType.income).fold(0.0, (a, t) => a + t.amount);
   double _charges(Iterable<Txn> l) => l.where((t) => t.type == TxnType.charge).fold(0.0, (a, t) => a - t.amount);
   double _transfers(Iterable<Txn> l, {required bool out}) => l
@@ -486,41 +509,30 @@ class SpendingStore extends ChangeNotifier {
   double spentIn(DateTime m) => _spent(txnsIn(m));
   double incomeIn(DateTime m) => _income(txnsIn(m));
 
-  /// Money out in the selected period: spending + bank charges.
   double get monthSpent => _spent(monthTxns);
-  /// All money in (income + received from people), excluding transfers.
   double get monthIncome => _income(monthTxns);
   double get monthEarned => monthTxns.where((t) => t.cat == Cat.income).fold(0.0, (a, t) => a + t.amount);
   double get monthReceived => monthTxns.where((t) => t.cat == Cat.received).fold(0.0, (a, t) => a + t.amount);
 
-  /// Net moved to the user's own accounts (positive = moved out).
   double get monthMovedToOwn => monthTransfersOut - monthTransfersIn;
-
-  /// Change in this account's balance over the period (sum of everything).
-  double get monthBalanceChange => monthTxns.fold(0.0, (a, t) => a + t.amount);
+  double get monthBalanceChange => monthTxns.fold(0.0, (a, t) => a + t.amount); 
   double get monthCharges => _charges(monthTxns);
   double get monthSpendingOnly => monthSpent - monthCharges;
   double get monthTransfersOut => _transfers(monthTxns, out: true);
   double get monthTransfersIn => _transfers(monthTxns, out: false);
 
-  /// Income from payers seen in 2+ months (salary, allowance…), excluding one-offs.
   double get monthRegularIncome => monthTxns.where(isRegularIncome).fold(0.0, (a, t) => a + t.amount);
-
-  /// Months the selected period spans (for averages).
   int get periodMonths => allMonths ? (monthCount == 0 ? 1 : monthCount) : 1;
-
   double get avgMonthlySpent => monthSpent / periodMonths;
   double get avgMonthlyIncome => monthIncome / periodMonths;
   double get avgMonthlyRegularIncome => monthRegularIncome / periodMonths;
 
-  /// Average monthly spending on [cat] across every month with data.
   double avgSpendFor(Cat cat) {
     if (monthCount == 0) return 0;
-    final total = _txns.where((t) => t.cat == cat).fold(0.0, (a, t) => a - t.amount);
+    final total = _flatten(_txns).where((t) => t.cat == cat).fold(0.0, (a, t) => a - t.amount);
     return total > 0 ? total / monthCount : 0;
   }
 
-  /// Month-by-month totals, oldest first.
   List<MonthSummary> get monthSummaries => [for (final m in months.reversed) _summary(m)];
 
   MonthSummary _summary(DateTime m) {
@@ -530,14 +542,9 @@ class SpendingStore extends ChangeNotifier {
         movedToOwn: _transfers(l, out: true) - _transfers(l, out: false));
   }
 
-  // ---- Month comparison ---------------------------------------------------
-
-  /// Amount per day of month [m] (index 0 = the 1st) for one measure:
-  /// [cat] = a category's money out, or null for all money out; [moneyIn]
-  /// switches to money in instead.
   List<double> dailyAmounts(DateTime m, {Cat? cat, bool moneyIn = false}) {
     final out = List<double>.filled(DateTime(m.year, m.month + 1, 0).day, 0);
-    for (final t in txnsIn(m)) {
+    for (final t in _flatten(txnsIn(m))) {
       if (moneyIn) {
         if (t.type == TxnType.income) out[t.date.day - 1] += t.amount;
       } else if (cat == null ? t.cat.isOutflow : t.cat == cat) {
@@ -547,13 +554,11 @@ class SpendingStore extends ChangeNotifier {
     return out;
   }
 
-  /// Months oldest → newest (a stable order, so each month keeps its colour).
   List<DateTime> get monthsOldestFirst => months.reversed.toList();
 
-  /// Outflow categories that have any money in the data, biggest first.
   List<Cat> get activeOutflowCats {
     final totals = <Cat, double>{};
-    for (final t in _txns) {
+    for (final t in _flatten(_txns)) {
       if (t.cat.isOutflow) totals[t.cat] = (totals[t.cat] ?? 0) - t.amount;
     }
     return (totals.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value)))
@@ -561,23 +566,11 @@ class SpendingStore extends ChangeNotifier {
         .toList();
   }
 
-  // ---- Charges ----------------------------------------------------------
-
-  /// What the per-transaction fees on the statement were for, in the period:
-  /// label → (count, total). These fees are usually deducted later as one
-  /// "service fees" line, which is what [monthCharges] counts — so this is a
-  /// breakdown, never added on top.
   Map<String, (int, double)> get feeBreakdown {
     final m = <String, (int, double)>{};
     for (final t in monthTxns) {
       if (t.fee <= 0) continue;
-      final label = switch (t.cat) {
-        Cat.cash => 'Cash withdrawals',
-        Cat.people => 'Sending money',
-        Cat.income || Cat.received => 'Money received',
-        Cat.transfer => 'Transfers',
-        _ => 'Card & other payments',
-      };
+      final label = feeCause(t.text);
       final cur = m[label] ?? (0, 0.0);
       m[label] = (cur.$1 + 1, cur.$2 + t.fee);
     }
@@ -587,9 +580,6 @@ class SpendingStore extends ChangeNotifier {
 
   double get monthAccruedFees => monthTxns.fold(0.0, (a, t) => a + t.fee);
 
-  // ---- Flow diagram -----------------------------------------------------
-
-  /// Money in on the left; where it went on the right.
   FlowData get flow {
     final income = monthIncome;
     final outs = categorySpend;
@@ -606,10 +596,6 @@ class SpendingStore extends ChangeNotifier {
     );
   }
 
-  // ---- Books check --------------------------------------------------------
-
-  /// Opening + income − spending − charges ± transfers should equal the
-  /// closing balance printed on the statement.
   BooksCheck? booksCheck(StatementRecord st) {
     final from = st.periodStart, to = st.periodEnd;
     if (from == null || to == null) return null;
@@ -630,7 +616,6 @@ class SpendingStore extends ChangeNotifier {
 
   DateTime get _prevMonth => DateTime(month.year, month.month - 1);
 
-  /// Whether the statement covers (almost) the whole month, so comparisons are fair.
   bool coversMonth(DateTime m) {
     if (_txns.isEmpty) return false;
     final earliest = _txns.last.date;
@@ -639,8 +624,6 @@ class SpendingStore extends ChangeNotifier {
         !latest.isBefore(DateTime(m.year, m.month + 1, 0).subtract(const Duration(days: 4)));
   }
 
-  /// Fractional change vs last month (-0.12 = 12% less). Null in "All months"
-  /// or when we can't compare fairly.
   double? get changeVsPrev {
     if (allMonths) return null;
     final prev = _prevMonth;
@@ -650,16 +633,12 @@ class SpendingStore extends ChangeNotifier {
     return (monthSpent - p) / p;
   }
 
-  /// Money out per category (spending + bank charges), biggest first.
-  /// Income and transfers are excluded.
   Map<Cat, double> get categorySpend => categorySpendIn(monthTxns);
-
-  /// Same, for one month ([month] null = every month in the data).
   Map<Cat, double> categorySpendFor(DateTime? month) => categorySpendIn(month == null ? _txns : txnsIn(month));
 
   Map<Cat, double> categorySpendIn(Iterable<Txn> txns) {
     final m = <Cat, double>{};
-    for (final t in txns) {
+    for (final t in _flatten(txns)) {
       if (!t.cat.isOutflow) continue;
       m[t.cat] = (m[t.cat] ?? 0) - t.amount;
     }
@@ -667,8 +646,6 @@ class SpendingStore extends ChangeNotifier {
     final sorted = m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     return {for (final e in sorted) e.key: e.value};
   }
-
-  // ---- Chart data -------------------------------------------------------
 
   Map<String, double> bars(String mode) {
     switch (mode) {
@@ -682,7 +659,6 @@ class SpendingStore extends ChangeNotifier {
         return out;
       case 'Weekly':
         if (allMonths) {
-          // 7-day buckets across the whole statement, at most the last 13.
           final range = dateRange;
           if (range == null) return {};
           final start = DateTime(range.$1.year, range.$1.month, range.$1.day);
@@ -712,8 +688,6 @@ class SpendingStore extends ChangeNotifier {
   double _spentOn(DateTime d) => _spent(
       _txns.where((t) => t.date.year == d.year && t.date.month == d.month && t.date.day == d.day));
 
-  // ---- Plain-language summary -----------------------------------------
-
   String get insight {
     if (!hasData) return 'Upload a statement to see where your money goes.';
     final spent = monthSpent;
@@ -739,7 +713,6 @@ class SpendingStore extends ChangeNotifier {
     return '$net$trend $topLine$charges';
   }
 
-  /// Home's one-liner: what money went on, without the left-over sum.
   String get homeInsight {
     if (!hasData) return 'Upload a statement to see where your money goes.';
     final cats = categorySpend;
@@ -755,7 +728,6 @@ class SpendingStore extends ChangeNotifier {
     return '${top.key.label} is your biggest at $share% (${pula(top.value, decimals: false)}).$trend$charges';
   }
 
-  /// Shown after an upload so the user can check the dates were read right.
   String get loadSummary {
     final r = dateRange;
     if (r == null) return 'No transactions found';
@@ -765,5 +737,4 @@ class SpendingStore extends ChangeNotifier {
   }
 }
 
-/// Single app-wide instance — fine for Stage 1 (no login, one statement at a time).
 final store = SpendingStore();
