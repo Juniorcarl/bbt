@@ -40,7 +40,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   _Msg _intro() {
     final text = store.hasData
-        ? 'Ask about the ${store.txns.length} transaction${store.txns.length == 1 ? '' : 's'} already saved. '
+        ? 'Ask in English or Setswana about the ${store.txns.length} transaction${store.txns.length == 1 ? '' : 's'} already saved. '
             "I use those figures only. If I don't have it, I'll say so."
         : 'Upload a statement first. After that I can answer from the saved transactions, not from a guess.';
     return _Msg(text, prompts: FinanceAssistant.suggestedQuestions(store));

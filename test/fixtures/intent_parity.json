@@ -1,0 +1,500 @@
+[
+{
+"q": "ke na le bokae mo account?",
+"want": "balance",
+"got": "balance",
+"p": 0.9783
+},
+{
+"q": "madi a me a setse bokae?",
+"want": "balance",
+"got": "balance",
+"p": 0.9188
+},
+{
+"q": "balance ya me e kae?",
+"want": "balance",
+"got": "balance",
+"p": 0.9703
+},
+{
+"q": "how much do I have left?",
+"want": "balance",
+"got": "balance",
+"p": 0.9631
+},
+{
+"q": "acc ya me e na le bokae?",
+"want": "balance",
+"got": "balance",
+"p": 0.977
+},
+{
+"q": "ke dirisitse bokae this month?",
+"want": "spend_total",
+"got": "spend_total",
+"p": 0.9819
+},
+{
+"q": "spending ya me ke bokae?",
+"want": "spend_total",
+"got": "spend_total",
+"p": 0.9191
+},
+{
+"q": "total spend ya me?",
+"want": "spend_total",
+"got": "spend_total",
+"p": 0.7265
+},
+{
+"q": "ke dirisitse madi a le kae gompieno?",
+"want": "spend_total",
+"got": "spend_total",
+"p": 0.6628
+},
+{
+"q": "how much did I spend kwa Spar?",
+"want": "spend_total",
+"got": "spend_total",
+"p": 0.9722
+},
+{
+"q": "ke eng se se ntshotse madi a mantsi?",
+"want": "spend_biggest",
+"got": "spend_biggest",
+"p": 0.9152
+},
+{
+"q": "biggest expense ya me ke efe?",
+"want": "spend_biggest",
+"got": "spend_biggest",
+"p": 0.9359
+},
+{
+"q": "ke rekile eng e e turang?",
+"want": "spend_biggest",
+"got": "spend_biggest",
+"p": 0.5993
+},
+{
+"q": "where did most of my money go?",
+"want": "spend_biggest",
+"got": "spend_biggest",
+"p": 0.8388
+},
+{
+"q": "ke dirisa bokae ka week?",
+"want": "spend_average",
+"got": "spend_average",
+"p": 0.873
+},
+{
+"q": "average spending ya me ke bokae?",
+"want": "spend_average",
+"got": "spend_average",
+"p": 0.9568
+},
+{
+"q": "gantsi ke dirisa bokae kwa {merchant}?",
+"want": "spend_average",
+"got": "spend_average",
+"p": 0.8918
+},
+{
+"q": "how much do I usually spend on food?",
+"want": "spend_average",
+"got": "spend_average",
+"p": 0.9187
+},
+{
+"q": "ke ile kwa {merchant} ga kae?",
+"want": "spend_count",
+"got": "spend_count",
+"p": 0.9528
+},
+{
+"q": "how many times did I buy groceries?",
+"want": "spend_count",
+"got": "spend_count",
+"p": 0.9815
+},
+{
+"q": "ke reka {category} makgetlo a le kae?",
+"want": "spend_count",
+"got": "spend_count",
+"p": 0.9631
+},
+{
+"q": "transactions tsa me kwa {merchant} ke tse kae?",
+"want": "spend_count",
+"got": "transfers",
+"p": 0.4045
+},
+{
+"q": "salary ya me e tsene?",
+"want": "income_total",
+"got": "income_total",
+"p": 0.992
+},
+{
+"q": "ke amogetse bokae this month?",
+"want": "income_total",
+"got": "income_total",
+"p": 0.9036
+},
+{
+"q": "total income ya me ke bokae?",
+"want": "income_total",
+"got": "income_total",
+"p": 0.9037
+},
+{
+"q": "madi a a tseneng mo account ke bokae?",
+"want": "income_total",
+"got": "balance",
+"p": 0.7959
+},
+{
+"q": "who sent me money?",
+"want": "income_people",
+"got": "income_people",
+"p": 0.9556
+},
+{
+"q": "ke mang yo o nthometseng madi?",
+"want": "income_people",
+"got": "income_people",
+"p": 0.988
+},
+{
+"q": "batho ba nthometse bokae?",
+"want": "income_people",
+"got": "income_people",
+"p": 0.9905
+},
+{
+"q": "money e tsile kwa go mang?",
+"want": "income_people",
+"got": "income_people",
+"p": 0.3985
+},
+{
+"q": "compare this month le last month",
+"want": "compare",
+"got": "compare",
+"p": 0.9912
+},
+{
+"q": "a ke spendile more this month?",
+"want": "compare",
+"got": "compare",
+"p": 0.5368
+},
+{
+"q": "ke dirisitse madi a mantsi kgwedi efe?",
+"want": "compare",
+"got": "why_change",
+"p": 0.3236
+},
+{
+"q": "bapisa spending ya January le February",
+"want": "compare",
+"got": "compare",
+"p": 0.5548
+},
+{
+"q": "which category e oketsegileng?",
+"want": "what_rose",
+"got": "what_rose",
+"p": 0.9954
+},
+{
+"q": "ke eng se se tlhatlogileng mo spending?",
+"want": "what_rose",
+"got": "what_rose",
+"p": 0.9751
+},
+{
+"q": "why expenses di ile up?",
+"want": "what_rose",
+"got": "why_change",
+"p": 0.8648
+},
+{
+"q": "ke eng se se oketsegileng thata this month?",
+"want": "what_rose",
+"got": "what_rose",
+"p": 0.9785
+},
+{
+"q": "goreng ke dirisitse madi a mantsi?",
+"want": "why_change",
+"got": "why_change",
+"p": 0.9932
+},
+{
+"q": "why madi a me a fela fast?",
+"want": "why_change",
+"got": "why_change",
+"p": 0.9843
+},
+{
+"q": "goreng spending ya me e le high?",
+"want": "why_change",
+"got": "why_change",
+"p": 0.9914
+},
+{
+"q": "what made me spend more this month?",
+"want": "why_change",
+"got": "compare",
+"p": 0.2815
+},
+{
+"q": "ke setse ka bokae mo budget?",
+"want": "budget_status",
+"got": "budget_status",
+"p": 0.9817
+},
+{
+"q": "budget ya me e eme jang?",
+"want": "budget_status",
+"got": "budget_status",
+"p": 0.997
+},
+{
+"q": "a ke fetile budget ya food?",
+"want": "budget_status",
+"got": "budget_status",
+"p": 0.9963
+},
+{
+"q": "how much budget is left?",
+"want": "budget_status",
+"got": "budget_status",
+"p": 0.99
+},
+{
+"q": "a nka afford go reka {amount}?",
+"want": "can_afford",
+"got": "can_afford",
+"p": 0.8264
+},
+{
+"q": "if ke reka this ke tla sala ka bokae?",
+"want": "can_afford",
+"got": "spend_count",
+"p": 0.2114
+},
+{
+"q": "can I spend P{amount}?",
+"want": "can_afford",
+"got": "can_afford",
+"p": 0.4435
+},
+{
+"q": "a ke na le madi a a lekaneng?",
+"want": "can_afford",
+"got": "can_afford",
+"p": 0.5146
+},
+{
+"q": "nka save bokae next month?",
+"want": "savings_advice",
+"got": "savings_advice",
+"p": 0.9877
+},
+{
+"q": "nthuse go boloka P{amount}",
+"want": "savings_advice",
+"got": "savings_advice",
+"p": 0.9484
+},
+{
+"q": "how can I save more money?",
+"want": "savings_advice",
+"got": "savings_advice",
+"p": 0.5119
+},
+{
+"q": "ke tshwanetse go boloka bokae?",
+"want": "savings_advice",
+"got": "savings_advice",
+"p": 0.3876
+},
+{
+"q": "ke sa na le bills dife?",
+"want": "upcoming_bills",
+"got": "upcoming_bills",
+"p": 0.9786
+},
+{
+"q": "what must I pay before payday?",
+"want": "upcoming_bills",
+"got": "upcoming_bills",
+"p": 0.9679
+},
+{
+"q": "dituelo dife tse di tlang?",
+"want": "upcoming_bills",
+"got": "upcoming_bills",
+"p": 0.9787
+},
+{
+"q": "show me my upcoming payments",
+"want": "upcoming_bills",
+"got": "upcoming_bills",
+"p": 0.9716
+},
+{
+"q": "nka fokotsa kae?",
+"want": "cut_advice",
+"got": "cut_advice",
+"p": 0.9914
+},
+{
+"q": "which expenses can I cut?",
+"want": "cut_advice",
+"got": "cut_advice",
+"p": 0.6433
+},
+{
+"q": "ke tshwanetse go tlogela go reka eng?",
+"want": "cut_advice",
+"got": "cut_advice",
+"p": 0.9591
+},
+{
+"q": "help me spend less",
+"want": "cut_advice",
+"got": "help",
+"p": 0.2282
+},
+{
+"q": "bank e nkgetse bokae?",
+"want": "bank_charges",
+"got": "bank_charges",
+"p": 0.9557
+},
+{
+"q": "bank fees tsa me ke bokae?",
+"want": "bank_charges",
+"got": "bank_charges",
+"p": 0.9987
+},
+{
+"q": "how much did the bank charge me?",
+"want": "bank_charges",
+"got": "bank_charges",
+"p": 0.9833
+},
+{
+"q": "ditshenyegelo tsa banka ke bokae?",
+"want": "bank_charges",
+"got": "bank_charges",
+"p": 0.9849
+},
+{
+"q": "ke transferile bokae to savings?",
+"want": "transfers",
+"got": "transfers",
+"p": 0.9955
+},
+{
+"q": "how much did I send to another account?",
+"want": "transfers",
+"got": "transfers",
+"p": 0.5669
+},
+{
+"q": "transfers tsa me this month?",
+"want": "transfers",
+"got": "transfers",
+"p": 0.9908
+},
+{
+"q": "ke rometse madi bokae?",
+"want": "transfers",
+"got": "balance",
+"p": 0.3687
+},
+{
+"q": "o ka nthusa ka eng?",
+"want": "help",
+"got": "help",
+"p": 0.9922
+},
+{
+"q": "what can you do with my finances?",
+"want": "help",
+"got": "help",
+"p": 0.908
+},
+{
+"q": "nthuse go tlhaloganya spending ya me",
+"want": "help",
+"got": "cut_advice",
+"p": 0.2418
+},
+{
+"q": "how do I use this assistant?",
+"want": "help",
+"got": "help",
+"p": 0.8829
+},
+{
+"q": "dumela",
+"want": "off_topic",
+"got": "off_topic",
+"p": 0.9534
+},
+{
+"q": "o tsogile jang?",
+"want": "off_topic",
+"got": "off_topic",
+"p": 0.9833
+},
+{
+"q": "tell me a joke",
+"want": "off_topic",
+"got": "off_topic",
+"p": 0.9903
+},
+{
+"q": "score ke bokae?",
+"want": "off_topic",
+"got": "off_topic",
+"p": 0.9659
+},
+{
+"q": "madi?",
+"want": "unclear_intent",
+"got": "cut_advice",
+"p": 0.3953
+},
+{
+"q": "salary?",
+"want": "unclear_intent",
+"got": "income_total",
+"p": 0.6887
+},
+{
+"q": "budget?",
+"want": "unclear_intent",
+"got": "budget_status",
+"p": 0.9977
+},
+{
+"q": "spending?",
+"want": "unclear_intent",
+"got": "spend_total",
+"p": 0.8926
+},
+{
+"q": "money ya me?",
+"want": "unclear_intent",
+"got": "income_people",
+"p": 0.3041
+}
+]

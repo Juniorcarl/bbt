@@ -1,5 +1,10 @@
+import 'categorizer.dart' show isUnreadLine;
+import 'intent_model.dart';
 import 'models.dart';
+import 'smart_categorizer.dart';
 import 'spending_store.dart';
+
+part 'assistant_setswana.dart';
 
 /// Answers questions about the signed-in user's money.
 ///
@@ -26,6 +31,7 @@ class FinanceAssistant {
       'Which category has increased the most?',
       'How much money do I have left in my budget?',
       'Can I afford to spend P500 on shoes?',
+      'Ke dirisitse bokae kgwedi e e fetileng?',
     ];
   }
 
@@ -46,6 +52,9 @@ class FinanceAssistant {
     // "What were those?" repeats the last answer so its transactions can be opened.
     if (previous != null && _showAgain.hasMatch(q)) return _run(previous, s, today);
 
+    final setswana = _askSetswana(raw, q, previous, s, today);
+    if (setswana != null) return setswana;
+
     final lead = _followUpLead.firstMatch(q);
     if (lead != null) q = q.substring(lead.end).trim();
 
@@ -62,6 +71,15 @@ class FinanceAssistant {
     final topic = _topic(shop == null ? rest : rest.replaceAll(shop.phrase, ' '), s);
     final hasIntentWord = _intentWords.hasMatch(q);
     final hasDetail = found.mentions.isNotEmpty || topic != null || shop != null || _amount(q) != null;
+
+    final newer = _newerIntent(q);
+    if (newer != null) {
+      final period = found.mentions.isEmpty ? null : _combine(q, found, today) ?? found.mentions.first.period;
+      return _run(
+          AssistantQuery(newer, period: period, topic: topic, shop: shop?.known == true ? shop!.needle : null, amount: _amount(q)),
+          s,
+          today);
+    }
 
     if (previous != null && !hasIntentWord && (lead != null || hasDetail)) {
       return _followUp(previous, q, found, topic, shop, s, today);
@@ -104,7 +122,9 @@ class FinanceAssistant {
           ['How much did I spend ${p.within}?', 'How much did I receive ${p.within}?'],
         );
       }
-      return _unknown(s);
+      final guess = IntentModel.instance?.predict(raw);
+      if (guess == null || guess.confidence < _sureEnoughEnglish) return _unknown(s);
+      return _answerGuess(guess.intent, q, q, found, topic, shop, s, today);
     }
     return _run(query, s, today);
   }
@@ -197,7 +217,9 @@ class FinanceAssistant {
     }
 
     if (topic != null || needle != null) {
-      const filterable = {AskIntent.spent, AskIntent.biggest, AskIntent.compare, AskIntent.afford};
+      const filterable = {
+        AskIntent.spent, AskIntent.biggest, AskIntent.compare, AskIntent.afford, AskIntent.average, AskIntent.count, //
+      };
       var intent = next.intent;
       final keepsMoneyIn = intent == AskIntent.moneyIn && needle != null && topic == null;
       if (!filterable.contains(intent) && !keepsMoneyIn) intent = AskIntent.spent;
@@ -305,6 +327,12 @@ class FinanceAssistant {
         AskIntent.afford => _afford(query, s, today),
         AskIntent.balance => _balance(query, s, today),
         AskIntent.review => _review(query, s),
+        AskIntent.average => _average(query, s),
+        AskIntent.count => _count(query, s, today),
+        AskIntent.why => _why(query, s),
+        AskIntent.savings => _savings(query, s),
+        AskIntent.bills => _bills(query, s),
+        AskIntent.cut => _cut(query, s),
       };
 
   AssistantReply _spent(AssistantQuery query, SpendingStore s, DateTime today) {
@@ -1331,6 +1359,12 @@ enum AskIntent {
   afford,
   balance,
   review,
+  average,
+  count,
+  why,
+  savings,
+  bills,
+  cut,
 }
 
 /// A stretch of whole days, both ends included.

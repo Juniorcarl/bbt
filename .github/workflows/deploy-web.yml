@@ -25,6 +25,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # The version bbt is developed with. Newer ones can break the build, so
+          # upgrade on your own computer first, then change it here.
+          flutter-version: 3.47.6
           cache: true
 
       - run: flutter pub get

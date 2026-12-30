@@ -18,6 +18,8 @@ Personal finance app for Botswana: upload a bank statement → see where your mo
 - `lib/services/backend.dart` – every database call
 - `lib/data/statement_parser.dart` – PDF/CSV → transactions
 - `lib/data/smart_categorizer.dart` – learning categoriser; `categorizer.dart` – keyword rules
+- `lib/data/finance_assistant.dart` – answers questions; `assistant_setswana.dart` adds Setswana and mixed questions
+- `lib/data/intent_model.dart` – runs the question model on the phone (trained in the bbt-ai project; `python src/export.py` there rebuilds `assets/intent_model.json`)
 - `lib/data/spending_store.dart` – app state and all the maths
 - `lib/screens/` – UI
 

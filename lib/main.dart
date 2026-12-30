@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'data/intent_model.dart';
 import 'data/merchant_store.dart';
 import 'data/spending_store.dart';
 import 'screens/auth_screen.dart';
@@ -22,6 +23,7 @@ import 'widgets/common.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await security.init();
+  unawaited(IntentModel.load()); // the assistant uses keyword rules until it is ready
   if (backendConfigured) {
     final sessionKey = 'sb-${Uri.parse(supabaseUrl).host.split('.').first}-auth-token';
     await Supabase.initialize(
