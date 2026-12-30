@@ -10,7 +10,7 @@ Personal finance app for Botswana: upload a bank statement → see where your mo
 
 ## Backend (Supabase, free tier)
 1. Create a project at supabase.com.
-2. SQL Editor → paste `supabase/schema.sql` → Run, then `005_security.sql` and `006_splits_and_deletion.sql`. (Existing project: run only the numbered files you haven't run yet.)
+2. SQL Editor → paste `supabase/schema.sql` → Run, then `005_security.sql`, `006_splits_and_deletion.sql` and `007_merchants.sql`. (Existing project: run only the numbered files you haven't run yet.)
 3. Put the Project URL and publishable key in `lib/config.dart`.
 4. Monitor users: Authentication → Users. Data: Table Editor. Activity: `events` table, or `select * from admin_overview;` in the SQL editor.
 
