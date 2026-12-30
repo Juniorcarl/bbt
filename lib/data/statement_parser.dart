@@ -308,8 +308,10 @@ class _Reading {
 /// When the running balance jumps by more than a line explains, the bank
 /// printed rows we could not read (FNB draws its own monthly fee lines in a
 /// different font, and they can come out of the PDF empty or not at all).
-/// That gap is real money, so it is rebuilt as one "Bank fee" / "Bank entry"
-/// row, flagged so the Books check lists it.
+/// That gap is real money, so it is rebuilt as one flagged row. It is only
+/// called a bank fee when the statement's own fee figures confirm it; otherwise
+/// it is an "Unread line" for the user to identify, because it could just as
+/// well be rent.
 ParsedStatement parseStatementText(String text) {
   final year = _likelyYear(text);
   final periodStart = _earliestFullDate(text);
@@ -421,6 +423,8 @@ ParsedStatement parseStatementText(String text) {
     }
   }
 
+  _confirmFeeGaps(txns, statedCharges);
+
   return ParsedStatement(
     txns,
     bank: _detectBank(text),
@@ -434,9 +438,35 @@ ParsedStatement parseStatementText(String text) {
 double? _round(double? v) => v == null ? null : (v * 100).roundToDouble() / 100;
 
 /// A row rebuilt from a hole in the running balance. Flagged so it shows up
-/// in the Books check. Negative = bank fee, positive = unexplained money in.
+/// in the Books check.
 Txn _gapTxn(double gap, DateTime date, double balance) =>
-    _txn(kNoDescription, date, gap, balance: balance, flagged: true);
+    _txn(kUnreadLine, date, gap, balance: balance, flagged: true);
+
+/// Turns rebuilt rows into bank fees where the statement proves they are:
+///  - the fees we read plus every gap equal the fee total in its summary, or
+///  - one gap equals the total of the per-transaction fee column.
+void _confirmFeeGaps(List<Txn> txns, double? statedCharges) {
+  bool same(double a, double b) => (a - b).abs() < 0.015;
+  final gaps = [
+    for (var i = 0; i < txns.length; i++)
+      if (isUnreadLine(txns[i].raw) && txns[i].amount < 0) i,
+  ];
+  if (gaps.isEmpty) return;
+  final gapTotal = gaps.fold(0.0, (a, i) => a - txns[i].amount);
+  final read = txns.where((t) => t.cat == Cat.charges).fold(0.0, (a, t) => a - t.amount);
+  final accrued = txns.fold(0.0, (a, t) => a + t.fee);
+
+  final Iterable<int> fees;
+  if (statedCharges != null && same(read + gapTotal, statedCharges)) {
+    fees = gaps;
+  } else {
+    fees = gaps.where((i) => accrued > 0 && same(-txns[i].amount, accrued)).take(1);
+  }
+  for (final i in fees) {
+    final t = txns[i];
+    txns[i] = _txn(kNoDescription, t.date, t.amount, balance: t.balance, flagged: true);
+  }
+}
 
 /// Picks which number on the line is the amount, the balance and the fee.
 _Reading? _read(_Line l, double? prev) {
@@ -487,8 +517,13 @@ Txn _txn(String printed, DateTime date, double amount, {double fee = 0, double? 
   // Account and card numbers never leave the parser.
   final desc = maskPrivate(printed);
   final (cat, sub) = categorize(desc, amount);
-  final source = sub == 'Uncategorised' ? CatSource.none : CatSource.rule;
-  final name = desc == kNoDescription ? (amount < 0 ? 'Bank fee' : 'Bank entry') : cleanName(desc);
+  final unread = isUnreadLine(desc);
+  final source = unread || sub == 'Uncategorised' ? CatSource.none : CatSource.rule;
+  final name = unread
+      ? 'Unread line'
+      : desc == kNoDescription
+          ? (amount < 0 ? 'Bank fee' : 'Bank entry')
+          : cleanName(desc);
   return Txn(name, cat, sub, date, amount,
       raw: desc, source: source, fee: fee, balance: balance, flagged: flagged);
 }

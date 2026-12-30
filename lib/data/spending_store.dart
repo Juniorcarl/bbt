@@ -224,12 +224,15 @@ class SpendingStore extends ChangeNotifier {
 
   Future<void> deleteAllData() async {
     await _db?.deleteAllData();
-    _txns = const [];
-    statements = const [];
-    budgets = const {};
-    _month = null;
-    _cz.reset();
+    final email = userEmail; // still signed in
+    clear();
+    userEmail = email;
     notifyListeners();
+  }
+
+  Future<void> deleteAccount() async {
+    await _db?.deleteAccount();
+    clear();
   }
 
   Future<void> updateName(String name) async {
@@ -285,7 +288,7 @@ class SpendingStore extends ChangeNotifier {
     final out = [for (final t in l) _categorise(t)];
     final months = <String, Set<String>>{};
     for (final t in out) {
-      if (t.cat != Cat.income) continue;
+      if (t.cat != Cat.income || isUnreadLine(t.text)) continue;
       months.putIfAbsent(_payerKey(t), () => {}).add('${t.date.year}-${t.date.month}');
     }
     _regularPayers = {for (final e in months.entries) if (e.value.length >= 2) e.key};
@@ -356,10 +359,12 @@ class SpendingStore extends ChangeNotifier {
   Future<int> teach(Txn t, Cat cat, {bool learn = true, String? sub}) async {
     final db = _db;
     
-    if (!learn) {
+    // Unread lines all share one text, so correcting one must not move the rest.
+    final unread = isUnreadLine(t.text);
+    if (!learn || unread) {
       final index = _txns.indexWhere((x) => x.id == t.id);
       if (index != -1) {
-        final updated = _txns[index].withCategory(cat, sub ?? t.sub, CatSource.user, 1.0).copyWith(splits: []);
+        final updated = _txns[index].withCategory(cat, sub ?? (unread ? cat.label : t.sub), CatSource.user, 1.0).copyWith(splits: []);
         final newList = List<Txn>.from(_txns);
         newList[index] = updated;
         _txns = newList;

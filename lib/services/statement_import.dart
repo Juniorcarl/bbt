@@ -80,6 +80,10 @@ String _booksLine(ParsedStatement s) {
   final d = s.difference;
   if (d == null) return 'No opening/closing balance found to check against.';
   if (d.abs() < 0.01 && s.flaggedCount == 0) return '✓ The books balance with your statement.';
+  if (d.abs() < 0.01) {
+    final n = s.flaggedCount;
+    return '⚠ $n line${n == 1 ? '' : 's'} could not be read properly. Check Profile → Statements.';
+  }
   return "⚠ ${pula(d.abs())} doesn't add up. Check Profile → Statements.";
 }
 

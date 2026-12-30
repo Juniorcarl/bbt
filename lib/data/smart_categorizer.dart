@@ -40,7 +40,7 @@ bool isCashOut(String text) => isWithdrawalText(text) && !_atmMoveRe.hasMatch(te
 /// Lines the model must not learn from: their words ("atm", "cash", "bank
 /// entry") describe the *kind* of line, not a merchant, so learning them
 /// poisons every other line that shares the word.
-bool _isStructural(String text) => isCashOut(text) || hasNoDescription(text);
+bool _isStructural(String text) => isCashOut(text) || hasNoDescription(text) || isUnreadLine(text);
 
 /// What a per-transaction bank fee was for, judged from the statement wording
 /// of the transaction that carried it (never from the category the app picked,
@@ -163,6 +163,12 @@ class SmartCategorizer {
   }
 
   CategoryGuess classify(String text, String name, double amount) {
+    // An unread line is never guessed: the user has to say what it was.
+    if (isUnreadLine(text)) {
+      final (cat, sub) = unreadCategory(amount);
+      return CategoryGuess(cat, sub, CatSource.none, 0);
+    }
+
     // 0. Cash coming out is always Cash. Not even something the user taught
     //    can change that: one wrong tap on "ATM Cash" used to drag every ATM
     //    withdrawal into another category.

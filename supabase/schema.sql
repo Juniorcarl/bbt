@@ -63,6 +63,7 @@ create table if not exists public.transactions (
   fee           numeric(14, 2) not null default 0,  -- per-transaction fee column, if the bank prints one
   balance       numeric(14, 2),                     -- running balance after this transaction
   flagged       boolean not null default false,     -- amount didn't match the change in balance
+  splits        jsonb,                              -- how the user split a cash withdrawal, if they did
   fingerprint   text not null,
   created_at    timestamptz not null default now(),
   unique (user_id, fingerprint)
@@ -168,4 +169,5 @@ left join public.profiles p on p.id = u.id
 order by u.created_at desc;
 revoke all on public.admin_overview from anon, authenticated;
 
--- After this file, also run 005_security.sql (masking, sign-in-only rules, size limits).
+-- After this file, also run 005_security.sql (masking, sign-in-only rules, size limits)
+-- and 006_splits_and_deletion.sql (delete my data / delete my account).

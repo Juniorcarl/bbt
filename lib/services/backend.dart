@@ -181,7 +181,10 @@ class Backend {
     final seen = <String, int>{};
     final rows = <Map<String, dynamic>>[];
     for (final t in txns) {
-      final base = '${_day(t.date)}|${t.text.trim().toUpperCase()}|${t.amount.toStringAsFixed(2)}';
+      // Unread lines keep the text older versions of bbt saved them under, so
+      // uploading the same statement again doesn't add them twice.
+      final text = t.text == kUnreadLine ? kNoDescription : t.text;
+      final base = '${_day(t.date)}|${text.trim().toUpperCase()}|${t.amount.toStringAsFixed(2)}';
       final n = seen[base] = (seen[base] ?? 0) + 1;
       rows.add({
         'user_id': _uid,
@@ -312,12 +315,22 @@ class Backend {
     await log('statements_cleared');
   }
 
+  /// Everything except the sign-in itself, in one database transaction
+  /// (supabase/006_splits_and_deletion.sql).
   Future<void> deleteAllData() async {
-    await _db.from('transactions').delete().eq('user_id', _uid);
-    await _db.from('statements').delete().eq('user_id', _uid);
-    await _db.from('category_lessons').delete().eq('user_id', _uid);
-    await _db.from('budgets').delete().eq('user_id', _uid);
-    await log('data_deleted');
+    await _db.rpc<void>('delete_my_data');
+    // The name is also cached in the session on this phone.
+    try {
+      await _db.auth.refreshSession();
+    } catch (_) {}
+  }
+
+  /// Deletes the sign-in and, with it, every row that belongs to the user.
+  Future<void> deleteAccount() async {
+    await _db.rpc<void>('delete_my_account');
+    try {
+      await _db.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {} // the account is already gone
   }
 
   // ---- Activity log -------------------------------------------------------

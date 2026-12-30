@@ -20,8 +20,8 @@ class PrivacyScreen extends StatelessWidget {
       'What is saved to your account',
       'Your name, email, the phone number you add, and from each statement: the dates, descriptions, '
           'amounts, balances and categories of your transactions. Account and card numbers are hidden '
-          'before saving (only the last 4 digits are kept). Also your budgets and the category '
-          'corrections you make, so bbt can learn.'
+          'before saving (only the last 4 digits are kept). Also your budgets, the category '
+          'corrections you make, so bbt can learn, and a history of actions such as signing in and uploading.'
     ),
     (
       Icons.lock_outline,
@@ -39,8 +39,9 @@ class PrivacyScreen extends StatelessWidget {
     (
       Icons.delete_outline,
       'Deleting your data',
-      'Profile → Delete all my data removes every statement, transaction, budget and correction '
-          'straight away. You can also clear just your statements and upload them again.'
+      'Profile → Delete all my data removes every statement, transaction, budget and correction, your '
+          'name, phone number and activity history straight away, and keeps only your sign-in. '
+          'Profile → Delete my account removes the sign-in too. You can also clear just your statements and upload them again.'
     ),
     (
       Icons.gavel_outlined,

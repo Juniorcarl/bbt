@@ -33,9 +33,8 @@ class Security extends ChangeNotifier {
   bool get isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get lockEnabled => lockSupported && (_prefs?.getBool(_lockKey) ?? true);
 
-  // TEMPORARY: default is false so screenshots work for marketing.
-  // Change back to `?? true` before release.
-  bool get blockScreenshots => _prefs?.getBool(_shotsKey) ?? false;
+  /// On unless the user turns it off in Profile → Security.
+  bool get blockScreenshots => _prefs?.getBool(_shotsKey) ?? true;
 
   Future<void> init() async {
     try {

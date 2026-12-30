@@ -115,6 +115,10 @@ Cat? catFromName(String n) {
 
 const kNoDescription = 'Bank entry (no description)';
 
+/// Text of a row rebuilt from a gap in the running balance: the amount is
+/// known, what it was for is not.
+const kUnreadLine = 'Unread line (check your statement)';
+
 enum CatSource { rule, model, user, none }
 
 /// A virtual sub-transaction created when you split a cash withdrawal.

@@ -118,10 +118,18 @@ String incomeKind(String desc) {
 /// (service fees, account fees) this way, so a debit like this is a charge.
 bool hasNoDescription(String desc) => desc.trim().isEmpty || desc == kNoDescription;
 
+/// A row rebuilt from a gap in the running balance. It could be anything (rent,
+/// a fee, a purchase), so no rule, lesson or model may guess what it was.
+bool isUnreadLine(String desc) => desc == kUnreadLine;
+
+(Cat, String) unreadCategory(double amount) =>
+    amount > 0 ? (Cat.income, 'Unread line') : (Cat.other, 'Unread line');
+
 /// Context-free category, used when a statement is first read. The app then
 /// re-categorises with more context (own accounts, phone number, what the
 /// user taught) in SmartCategorizer.
 (Cat, String) categorize(String desc, double amount) {
+  if (isUnreadLine(desc)) return unreadCategory(amount);
   if (isTransferPhrase(desc)) return (Cat.transfer, 'Between your accounts');
   if (amount > 0) return moneyIn(desc);
   if (isChargeText(desc) || hasNoDescription(desc)) return (Cat.charges, 'Bank charges');

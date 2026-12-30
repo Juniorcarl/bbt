@@ -123,9 +123,11 @@ void main() {
     test('fee column explains the service fees without double counting', () {
       expect(store.monthAccruedFees, closeTo(20.85, 0.001));
       final b = store.feeBreakdown;
-      expect(b['Sending money']!.$1, 2);
-      expect(b['Sending money']!.$2, closeTo(14.25, 0.001));
-      expect(b['Cash withdrawals']!.$2, closeTo(6.60, 0.001));
+      // Grouped by the statement's wording, so sending to your own number
+      // still counts as sending: 3.85 + 3.85 + 10.40.
+      expect(b['Sending money']!.$1, 3);
+      expect(b['Sending money']!.$2, closeTo(18.10, 0.001));
+      expect(b['Cash withdrawals']!.$2, closeTo(2.75, 0.001));
     });
 
     test('one-off income is not regular', () {
@@ -257,6 +259,64 @@ Closing Balance 37.50 Cr      Cash Deposit Fees 0.50 Dr
       expect(june.charges, closeTo(23.85, 0.001));
       expect(june.movedToOwn, closeTo(210.00, 0.001));
     });
+  });
+
+  group('lines the parser could not read', () {
+    const rentMissing = '''
+2026-03-01 Opening balance 5000.00
+2026-03-02 Card purchase Sefalana -100.00 4900.00
+2026-03-05 Card purchase Engen -200.00 1700.00
+2026-03-31 Closing balance 1700.00
+''';
+
+    test('are not called bank fees without proof', () {
+      final s = parseStatementText(rentMissing);
+      final gap = s.txns.singleWhere((t) => t.amount == -3000.00);
+      expect((gap.name, gap.cat, gap.source, gap.flagged), ('Unread line', Cat.other, CatSource.none, true));
+      expect(s.difference, 0);
+
+      final store = _storeFor(s);
+      expect(store.monthCharges, 0);
+      expect(store.needsReview, 1);
+    });
+
+    test('are bank fees when the summary fee total confirms it', () {
+      final s = parseStatementText('''
+Service Fees 12.50 Dr
+2026-05-01 Opening Balance 100.00
+2026-05-02 Grocer Mart -50.00 50.00
+2026-05-31 Closing Balance 37.50
+''');
+      final gap = s.txns.singleWhere((t) => t.amount == -12.50);
+      expect((gap.name, gap.cat, gap.flagged), ('Bank fee', Cat.charges, true));
+    });
+
+    test('are bank fees when they equal the per-transaction fee column', () {
+      final s = parseStatementText(fnbStyle.replaceFirst('28 Jun #Service Fees 20.85 1,097.33Cr\n', ''));
+      final gap = s.txns.singleWhere((t) => t.amount == -20.85);
+      expect((gap.name, gap.cat), ('Bank fee', Cat.charges));
+    });
+
+    test('correcting one leaves the others alone', () async {
+      Txn unread(String id) => Txn('Unread line', Cat.other, 'Unread line', DateTime(2026, 3, 5), -3000,
+          id: id, raw: kUnreadLine, source: CatSource.none, flagged: true);
+      final store = _storeFor(ParsedStatement([unread('a'), unread('b')]));
+      await store.teach(store.txns.firstWhere((t) => t.id == 'a'), Cat.housing);
+      expect(store.txns.firstWhere((t) => t.id == 'a').cat, Cat.housing);
+      expect(store.txns.firstWhere((t) => t.id == 'b').cat, Cat.other);
+      expect(store.categoriser.examplesLearned, 0);
+    });
+  });
+
+  test('delete all my data forgets the profile too, but not the sign-in', () async {
+    final store = _storeFor(parseStatementText(fnbStyle))
+      ..userName = 'Test'
+      ..userEmail = 'test@example.com'
+      ..phone = '71111111'
+      ..plannedIncome = 1000;
+    await store.deleteAllData();
+    expect((store.hasData, store.userName, store.phone, store.plannedIncome), (false, '', '', null));
+    expect(store.userEmail, 'test@example.com');
   });
 
   test('month comparison: daily amounts per category add up to the month', () {

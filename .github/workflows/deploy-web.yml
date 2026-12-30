@@ -29,10 +29,8 @@ jobs:
 
       - run: flutter pub get
 
-      # Tests run and show up in the log, but don't block the deploy while Stage 1 is being tuned.
-      - name: Tests
-        run: flutter test
-        continue-on-error: true
+      # A failing test stops the deploy.
+      - run: flutter test
 
       # The site lives at https://<user>.github.io/<repo>/, so the base path is the repo name.
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"

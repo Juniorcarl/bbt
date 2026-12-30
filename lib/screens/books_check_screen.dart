@@ -72,7 +72,7 @@ class BooksCheckScreen extends StatelessWidget {
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 const SizedBox(height: 4),
                 const Text(
-                  "These amounts didn't match the change in the running balance, so they may have been read wrongly. "
+                  "These amounts didn't match the change in the running balance, so they may have been missed or read wrongly. "
                   'Compare them with your statement.',
                   style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
@@ -100,7 +100,15 @@ class _Status extends StatelessWidget {
             "Can't check this one",
             "The statement didn't include an opening and closing balance, so bbt can't confirm every line was read.",
           )
-        : check.balanced
+        : check.balanced && check.flagged.isNotEmpty
+            ? (
+                Icons.warning_amber_rounded,
+                const Color(0xFFD0573F),
+                'The total adds up, but some lines need checking',
+                'bbt could not read every line, and used the running balance to fill the gaps. '
+                    'Tap the lines below to say what they were.',
+              )
+            : check.balanced
             ? (
                 Icons.check_circle,
                 AppColors.income,

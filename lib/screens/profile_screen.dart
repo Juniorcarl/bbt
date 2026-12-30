@@ -179,11 +179,12 @@ class ProfileScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.delete_outline, color: Color(0xFFD0573F)),
               title: const Text('Delete all my data', style: TextStyle(color: Color(0xFFD0573F))),
-              subtitle: const Text('Statements, transactions, budgets and learning'),
+              subtitle: const Text('Keeps your sign-in so you can start again'),
               onTap: () async {
                 final messenger = ScaffoldMessenger.of(context);
                 if (await _confirm(context, 'Delete all your data?',
-                    'This permanently deletes every statement, transaction, budget and correction. It cannot be undone.',
+                    'This permanently deletes every statement, transaction, budget and correction, your name, phone number '
+                        'and activity history. Only your sign-in is kept. It cannot be undone.',
                     'Delete')) {
                   try {
                     await store.deleteAllData();
@@ -191,6 +192,28 @@ class ProfileScreen extends StatelessWidget {
                   } catch (_) {
                     messenger.showSnackBar(const SnackBar(content: Text("Couldn't delete. Check your connection.")));
                   }
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_remove_outlined, color: Color(0xFFD0573F)),
+              title: const Text('Delete my account', style: TextStyle(color: Color(0xFFD0573F))),
+              subtitle: const Text('Your sign-in and everything saved with it'),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                if (!await _confirm(context, 'Delete your account?',
+                    'This permanently deletes your account and everything saved in it. '
+                        'You will be signed out. It cannot be undone.',
+                    'Delete account')) {
+                  return;
+                }
+                if (!await security.unlock(reason: 'Confirm it\'s you to delete your account')) return;
+                try {
+                  await store.deleteAccount();
+                  messenger.showSnackBar(const SnackBar(content: Text('Your account was deleted.')));
+                } catch (_) {
+                  messenger.showSnackBar(
+                      const SnackBar(content: Text("Couldn't delete your account. Check your connection.")));
                 }
               },
             ),
