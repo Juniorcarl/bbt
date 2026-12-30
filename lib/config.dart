@@ -11,4 +11,4 @@ bool get backendConfigured => supabaseUrl.startsWith('https://') && !supabaseKey
 
 /// Shown at the bottom of the privacy notice so users know who to contact
 /// about their data. Leave empty to hide the line.
-const privacyContact = '';
+const privacyContact = 'kyrodev4@gmail.com';
