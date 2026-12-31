@@ -112,6 +112,8 @@ class _FlowPainter extends CustomPainter {
       var target = ry;
       while (remaining > 0.01 && li < leftSpans.length) {
         final avail = leftSpans[li].$2 - lCursor;
+        // Bars rounded up to 2px can outgrow the left side: nothing left to draw from.
+        if (avail < 0.01 && li == leftSpans.length - 1) break;
         final take = math.min(avail, remaining);
         _drawBand(canvas, band..color = c.withValues(alpha: 0.35), leftX + _barW, lCursor, take, rightX, target);
         lCursor += take;
