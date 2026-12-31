@@ -194,7 +194,7 @@ class SpendingStore extends ChangeNotifier {
       load(s, fileName);
       return SaveResult(categorised.length, 0);
     }
-    final result = await db.saveStatement(s, categorised, fileName);
+    final result = await db.saveStatement(s, categorised);
     final fresh = await Future.wait([db.fetchTransactions(), db.fetchStatements()]);
     _setTxns(_contextual(fresh[0] as List<Txn>));
     statements = fresh[1] as List<StatementRecord>;

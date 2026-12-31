@@ -10,6 +10,7 @@ import 'books_check_screen.dart';
 import 'privacy_screen.dart';
 import '../services/statement_import.dart';
 import '../theme/app_theme.dart';
+import '../widgets/change_password.dart';
 import '../widgets/common.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -292,38 +293,12 @@ class ProfileScreen extends StatelessWidget {
 
   Future<void> _changePassword(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final controller = TextEditingController();
-    final pw = await showDialog<String>(
+    final auth = Supabase.instance.client.auth;
+    final done = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New password'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: '8+ characters, letters and numbers'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Change')),
-        ],
-      ),
+      builder: (_) => ChangePasswordDialog(onChange: (current, next) => changePassword(auth, current, next)),
     );
-    controller.dispose();
-    if (pw == null) return;
-    if (pw.length < 8 || !RegExp(r'[A-Za-z]').hasMatch(pw) || !RegExp(r'\d').hasMatch(pw)) {
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Use at least 8 characters with both letters and numbers.')));
-      return;
-    }
-    try {
-      await Supabase.instance.client.auth.updateUser(UserAttributes(password: pw));
-      messenger.showSnackBar(const SnackBar(content: Text('Password changed.')));
-    } on AuthException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't change password. Check your connection.")));
-    }
+    if (done == true) messenger.showSnackBar(const SnackBar(content: Text('Password changed.')));
   }
 }
 
@@ -369,7 +344,7 @@ class _StatementTile extends StatelessWidget {
         diff == null ? Icons.description_outlined : (diff.abs() < 0.01 ? Icons.check_circle : Icons.warning_amber_rounded),
         color: diff == null ? null : (diff.abs() < 0.01 ? AppColors.income : const Color(0xFFD0573F)),
       ),
-      title: Text(st.bank ?? st.fileName, overflow: TextOverflow.ellipsis),
+      title: Text(st.bank ?? 'Statement', overflow: TextOverflow.ellipsis),
       subtitle: Text('$range${st.txnCount} new transactions\nUploaded ${shortDate(st.uploadedAt)} ${st.uploadedAt.year}'),
       isThreeLine: true,
       trailing: IconButton(

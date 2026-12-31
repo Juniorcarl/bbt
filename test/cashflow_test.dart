@@ -146,7 +146,6 @@ void main() {
     test('books check balances', () {
       final check = store.booksCheck(StatementRecord(
         id: 'x',
-        fileName: 'test.pdf',
         openingBalance: 241.08,
         closingBalance: 1097.33,
         periodStart: DateTime(2026, 6, 1),

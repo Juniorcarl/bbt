@@ -6,7 +6,6 @@ import '../data/statement_parser.dart';
 
 class StatementRecord {
   final String id;
-  final String fileName;
   final String? bank;
   final String? accountTail;
   final double? openingBalance;
@@ -20,7 +19,6 @@ class StatementRecord {
 
   const StatementRecord({
     required this.id,
-    required this.fileName,
     this.bank,
     this.accountTail,
     this.openingBalance,
@@ -35,7 +33,6 @@ class StatementRecord {
 
   factory StatementRecord.fromRow(Map<String, dynamic> r) => StatementRecord(
         id: r['id'] as String,
-        fileName: r['file_name'] as String,
         bank: r['bank'] as String?,
         accountTail: r['account_tail'] as String?,
         openingBalance: (r['opening_balance'] as num?)?.toDouble(),
@@ -157,13 +154,14 @@ class Backend {
     return out;
   }
 
-  Future<SaveResult> saveStatement(ParsedStatement s, List<Txn> txns, String fileName) async {
+  Future<SaveResult> saveStatement(ParsedStatement s, List<Txn> txns) async {
     final dates = txns.map((t) => t.date).toList()..sort();
     final stmt = await _db
         .from('statements')
         .insert({
           'user_id': _uid,
-          'file_name': fileName,
+          // Never the real name: banks often put the account number in it.
+          'file_name': 'Statement',
           'bank': s.bank,
           'account_tail': s.accountTail,
           'opening_balance': s.openingBalance,

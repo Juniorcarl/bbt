@@ -25,7 +25,6 @@ class BooksCheckScreen extends StatelessWidget {
       appBar: AppBar(title: Text(st.bank ?? 'Statement'), backgroundColor: AppColors.bg),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
         Text(range, style: const TextStyle(color: AppColors.muted)),
-        Text(st.fileName, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
         const SizedBox(height: 14),
         if (check == null)
           const BCard(child: Text('No dates were read from this statement.'))
